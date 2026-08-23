@@ -1,0 +1,23 @@
+[project]
+name = "calepinage-sol"
+version = "0.1.0"
+description = "Modélisation d'une pièce à partir d'un relevé de murs et calcul du calepinage d'un sol stratifié, avec rendu pygame."
+requires-python = ">=3.11"
+dependencies = [
+    "pygame>=2.6",
+    "shapely>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-bdd>=7.0",
+    "mypy>=1.10",
+]
+
+[tool.mypy]
+strict = true
+files = ["domain", "rendering", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

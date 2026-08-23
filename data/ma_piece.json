@@ -1,0 +1,39 @@
+{
+  "plank": {
+    "length_cm": 129.1,
+    "width_cm": 19.3,
+    "thickness_mm": 8,
+    "min_edge_gap_mm": 8,
+    "min_joint_offset_fraction": 0.333
+  },
+  "room": {
+    "start_direction": "EST",
+    "segments": [
+      { "label": "Mur1", "turn": "AUCUN", "length_cm": 316 },
+      { "label": "Mur2", "turn": "DROITE", "length_cm": 484 },
+      { "label": "Porte", "turn": "AUCUN", "length_cm": 79, "is_door": true },
+      { "label": "Mur3", "turn": "AUCUN", "length_cm": 22 },
+      { "label": "Bosse-sortie", "turn": "DROITE", "length_cm": 30 },
+      { "label": "Bosse-longe", "turn": "GAUCHE", "length_cm": 8 },
+      { "label": "Bosse-retour", "turn": "GAUCHE", "length_cm": 30 },
+      { "label": "Mur5", "turn": "DROITE", "length_cm": 28 },
+      { "label": "Mur-connecteur", "turn": "GAUCHE", "length_cm": 98 },
+      { "label": "Mur6", "turn": "DROITE", "length_cm": 231 },
+      { "label": "Mur7", "turn": "DROITE", "length_cm": 356 },
+      { "label": "Mur8", "turn": "DROITE", "length_cm": 259 },
+      { "label": "Jog-sortie", "turn": "DROITE", "length_cm": 28 },
+      { "label": "Jog-longe", "turn": "GAUCHE", "length_cm": 8 },
+      { "label": "Jog-retour", "turn": "GAUCHE", "length_cm": 96 },
+      { "label": "Mur9", "turn": "DROITE", "length_cm": 581 }
+    ]
+  },
+  "zones_annexes": [
+    {
+      "label": "Petite piece",
+      "attache": { "mur": "Porte", "centree_sur_ouverture": true },
+      "width_cm": 160,
+      "depth_cm": 360,
+      "direction_depuis_porte": "PERPENDICULAIRE_EXTERIEUR"
+    }
+  ]
+}
