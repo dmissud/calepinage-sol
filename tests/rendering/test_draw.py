@@ -10,6 +10,7 @@ from rendering.draw import (
     COLOR_PIECE_ENTIERE,
     PlacedPiece,
     compute_placed_pieces,
+    draw_legend,
     draw_plank_piece,
     draw_room,
     draw_transition_line,
@@ -129,4 +130,16 @@ def test_draw_transition_line_relie_les_deux_points() -> None:
     draw_transition_line(surface, transition, view)
 
     pixel = surface.get_at((25, 50))
+    assert (pixel.r, pixel.g, pixel.b) != (0, 0, 0)
+
+
+def test_draw_legend_dessine_un_panneau_visible() -> None:
+    pygame.font.init()
+    surface = pygame.Surface((300, 300))
+    surface.fill((0, 0, 0))
+    font = pygame.font.SysFont(None, 20)
+
+    draw_legend(surface, font, "1 : Nord-Sud pour tout")
+
+    pixel = surface.get_at((15, 15))
     assert (pixel.r, pixel.g, pixel.b) != (0, 0, 0)

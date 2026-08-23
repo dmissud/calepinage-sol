@@ -1,5 +1,6 @@
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import pygame
 
@@ -17,6 +18,7 @@ from domain.room import DoorAnchor, Point, PolygonResult, Room, Zone
 from rendering.draw import (
     PlacedPiece,
     compute_placed_pieces,
+    draw_legend,
     draw_plank_piece,
     draw_room,
     draw_transition_line,
@@ -29,6 +31,34 @@ _PAN_STEP_PX = 20.0
 _ZOOM_STEP = 1.1
 _INITIAL_VIEW_MARGIN_RATIO = 0.9
 _WINDOW_SIZE = (1000, 800)
+
+
+class DisplayMode(NamedTuple):
+    label: str
+    show_pieces: bool
+    main_strategy: LayoutStrategy
+    annexe_strategy: LayoutStrategy
+
+
+_DISPLAY_MODES: list[DisplayMode] = [
+    DisplayMode(
+        "0 : plan seul (pas de lames)", False, NordSudLayoutStrategy(), NordSudLayoutStrategy()
+    ),
+    DisplayMode("1 : Nord-Sud pour tout", True, NordSudLayoutStrategy(), NordSudLayoutStrategy()),
+    DisplayMode("2 : Est-Ouest pour tout", True, EstOuestLayoutStrategy(), EstOuestLayoutStrategy()),
+    DisplayMode(
+        "4 : Nord-Sud pièce principale, Est-Ouest petite pièce",
+        True,
+        NordSudLayoutStrategy(),
+        EstOuestLayoutStrategy(),
+    ),
+    DisplayMode(
+        "5 : Est-Ouest pièce principale, Nord-Sud petite pièce",
+        True,
+        EstOuestLayoutStrategy(),
+        NordSudLayoutStrategy(),
+    ),
+]
 
 
 def _zone_from_room(room: Room, label: str) -> Zone:
@@ -109,15 +139,16 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
         for zone in zones
     ]
 
-    strategies: list[LayoutStrategy] = [NordSudLayoutStrategy(), EstOuestLayoutStrategy()]
-    strategy_index = 0
+    mode_index = 1
 
     def build_plans() -> list[CuttingPlan]:
-        strategy = strategies[strategy_index]
-        return [
-            build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
-            for zone in render_zones
-        ]
+        mode = _DISPLAY_MODES[mode_index]
+        plans = [build_cutting_plan(zone=main_zone, strategy=mode.main_strategy, plank=plank)]
+        plans.extend(
+            build_cutting_plan(zone=zone, strategy=mode.annexe_strategy, plank=plank)
+            for zone in zones
+        )
+        return plans
 
     plans = build_plans()
     view = _initial_view(polygons, screen.get_size())
@@ -129,7 +160,7 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
                 running = False
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_TAB:
-                    strategy_index = (strategy_index + 1) % len(strategies)
+                    mode_index = (mode_index + 1) % len(_DISPLAY_MODES)
                     plans = build_plans()
                 elif event.key == pygame.K_e:
                     _export_plans(plans)
@@ -158,12 +189,14 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
         for polygon in polygons:
             draw_room(screen, polygon, view)
 
+        current_mode = _DISPLAY_MODES[mode_index]
         all_placed_pieces: list[PlacedPiece] = []
-        for plan in plans:
-            placed_pieces = compute_placed_pieces(plan)
-            all_placed_pieces.extend(placed_pieces)
-            for placed in placed_pieces:
-                draw_plank_piece(screen, placed, view, piece_color(placed.piece))
+        if current_mode.show_pieces:
+            for plan in plans:
+                placed_pieces = compute_placed_pieces(plan)
+                all_placed_pieces.extend(placed_pieces)
+                for placed in placed_pieces:
+                    draw_plank_piece(screen, placed, view, piece_color(placed.piece))
 
         for transition in transitions:
             draw_transition_line(screen, transition, view)
@@ -174,6 +207,8 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
             label = f"{hovered.piece.length_cm:.1f} cm"
             text = font.render(label, True, (0, 0, 0), (255, 255, 255))
             screen.blit(text, (mouse_pos[0] + 12, mouse_pos[1] + 12))
+
+        draw_legend(screen, font, current_mode.label)
 
         pygame.display.flip()
         clock.tick(60)

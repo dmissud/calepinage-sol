@@ -14,6 +14,18 @@ COLOR_PIECE_CHUTE_REUTILISEE = (152, 205, 152)
 COLOR_ROOM_OUTLINE = (40, 40, 40)
 COLOR_PIECE_OUTLINE = (60, 60, 60)
 COLOR_TRANSITION_LINE = (220, 120, 40)
+COLOR_LEGEND_BACKGROUND = (255, 255, 255)
+COLOR_LEGEND_TEXT = (20, 20, 20)
+
+_LEGEND_MARGIN_PX = 10
+_LEGEND_LINE_HEIGHT_PX = 20
+_LEGEND_SWATCH_SIZE_PX = 14
+_LEGEND_COLOR_ITEMS = (
+    ("Lame entière", COLOR_PIECE_ENTIERE),
+    ("Lame coupée", COLOR_PIECE_COUPEE),
+    ("Chute réutilisée", COLOR_PIECE_CHUTE_REUTILISEE),
+    ("Ligne de transition", COLOR_TRANSITION_LINE),
+)
 
 
 class PlacedPiece(NamedTuple):
@@ -51,6 +63,34 @@ def compute_placed_pieces(plan: CuttingPlan) -> list[PlacedPiece]:
 def draw_room(surface: pygame.Surface, polygon: PolygonResult, view: ViewTransform) -> None:
     screen_points = [view.world_to_screen(point) for point in polygon.points]
     pygame.draw.polygon(surface, COLOR_ROOM_OUTLINE, screen_points, width=2)
+
+
+def draw_legend(
+    surface: pygame.Surface, font: pygame.font.Font, mode_description: str
+) -> None:
+    items: list[tuple[str, tuple[int, int, int] | None]] = [(mode_description, None)]
+    items.extend(_LEGEND_COLOR_ITEMS)
+    text_surfaces = [font.render(text, True, COLOR_LEGEND_TEXT) for text, _ in items]
+
+    width = (
+        max(text.get_width() for text in text_surfaces)
+        + _LEGEND_SWATCH_SIZE_PX
+        + _LEGEND_MARGIN_PX * 3
+    )
+    height = _LEGEND_MARGIN_PX * 2 + len(items) * _LEGEND_LINE_HEIGHT_PX
+    panel = pygame.Rect(_LEGEND_MARGIN_PX, _LEGEND_MARGIN_PX, width, height)
+    pygame.draw.rect(surface, COLOR_LEGEND_BACKGROUND, panel)
+    pygame.draw.rect(surface, COLOR_ROOM_OUTLINE, panel, width=1)
+
+    y = panel.top + _LEGEND_MARGIN_PX
+    for (_, color), text_surface in zip(items, text_surfaces):
+        x = panel.left + _LEGEND_MARGIN_PX
+        if color is not None:
+            swatch = pygame.Rect(x, y + 2, _LEGEND_SWATCH_SIZE_PX, _LEGEND_SWATCH_SIZE_PX)
+            pygame.draw.rect(surface, color, swatch)
+            x += _LEGEND_SWATCH_SIZE_PX + _LEGEND_MARGIN_PX
+        surface.blit(text_surface, (x, y))
+        y += _LEGEND_LINE_HEIGHT_PX
 
 
 def draw_transition_line(
