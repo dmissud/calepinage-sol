@@ -6,8 +6,8 @@ from domain.cutting_plan import (
     PlankPiece,
     Row,
     RowSegment,
+    _choose_leading_piece,
     _fill_interval,
-    _leading_piece_for_row,
     _row_segments_geometry,
     _usable_area,
     build_cutting_plan,
@@ -147,9 +147,20 @@ def test_fill_interval_vide_ne_produit_aucune_piece() -> None:
     assert pieces == []
 
 
+def _min_gap_cm(plank: Plank) -> float:
+    return plank.min_joint_offset_fraction * plank.length_cm
+
+
 def test_leading_piece_rangee_0_est_une_lame_entiere() -> None:
-    length, is_full, is_reused = _leading_piece_for_row(
-        row_index=0, plank=_lame(), previous_row_offcut_cm=None
+    plank = _lame()
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=0,
+        plank=plank,
+        previous_row_offcut_cm=None,
+        segment_start_cm=0.0,
+        segment_length_cm=1000.0,
+        previous_row_joints=[],
+        min_gap_cm=_min_gap_cm(plank),
     )
 
     assert length == 90.0
@@ -158,8 +169,15 @@ def test_leading_piece_rangee_0_est_une_lame_entiere() -> None:
 
 
 def test_leading_piece_rangee_1_est_decalee_d_un_tiers() -> None:
-    length, is_full, is_reused = _leading_piece_for_row(
-        row_index=1, plank=_lame(), previous_row_offcut_cm=None
+    plank = _lame()
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=1,
+        plank=plank,
+        previous_row_offcut_cm=None,
+        segment_start_cm=0.0,
+        segment_length_cm=1000.0,
+        previous_row_joints=[],
+        min_gap_cm=_min_gap_cm(plank),
     )
 
     assert length == 60.0
@@ -168,8 +186,15 @@ def test_leading_piece_rangee_1_est_decalee_d_un_tiers() -> None:
 
 
 def test_leading_piece_rangee_2_est_decalee_de_deux_tiers() -> None:
-    length, is_full, is_reused = _leading_piece_for_row(
-        row_index=2, plank=_lame(), previous_row_offcut_cm=None
+    plank = _lame()
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=2,
+        plank=plank,
+        previous_row_offcut_cm=None,
+        segment_start_cm=0.0,
+        segment_length_cm=1000.0,
+        previous_row_joints=[],
+        min_gap_cm=_min_gap_cm(plank),
     )
 
     assert length == 30.0
@@ -178,8 +203,15 @@ def test_leading_piece_rangee_2_est_decalee_de_deux_tiers() -> None:
 
 
 def test_leading_piece_rangee_3_reprend_le_cycle() -> None:
-    length, is_full, is_reused = _leading_piece_for_row(
-        row_index=3, plank=_lame(), previous_row_offcut_cm=None
+    plank = _lame()
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=3,
+        plank=plank,
+        previous_row_offcut_cm=None,
+        segment_start_cm=0.0,
+        segment_length_cm=1000.0,
+        previous_row_joints=[],
+        min_gap_cm=_min_gap_cm(plank),
     )
 
     assert length == 90.0
@@ -188,8 +220,15 @@ def test_leading_piece_rangee_3_reprend_le_cycle() -> None:
 
 
 def test_leading_piece_reutilise_la_chute_si_assez_longue() -> None:
-    length, is_full, is_reused = _leading_piece_for_row(
-        row_index=1, plank=_lame(), previous_row_offcut_cm=50.0
+    plank = _lame()
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=1,
+        plank=plank,
+        previous_row_offcut_cm=50.0,
+        segment_start_cm=0.0,
+        segment_length_cm=1000.0,
+        previous_row_joints=[],
+        min_gap_cm=_min_gap_cm(plank),
     )
 
     assert length == 50.0
@@ -198,11 +237,56 @@ def test_leading_piece_reutilise_la_chute_si_assez_longue() -> None:
 
 
 def test_leading_piece_ignore_la_chute_si_trop_courte() -> None:
-    length, is_full, is_reused = _leading_piece_for_row(
-        row_index=1, plank=_lame(), previous_row_offcut_cm=20.0
+    plank = _lame()
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=1,
+        plank=plank,
+        previous_row_offcut_cm=20.0,
+        segment_start_cm=0.0,
+        segment_length_cm=1000.0,
+        previous_row_joints=[],
+        min_gap_cm=_min_gap_cm(plank),
     )
 
     assert length == 60.0
+    assert is_full is False
+    assert is_reused is False
+
+
+def test_leading_piece_evite_le_conflit_avec_la_rangee_precedente() -> None:
+    plank = _lame()
+    previous_row_joints = [70.0, 160.0, 250.0]
+
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=4,
+        plank=plank,
+        previous_row_offcut_cm=None,
+        segment_start_cm=0.0,
+        segment_length_cm=300.0,
+        previous_row_joints=previous_row_joints,
+        min_gap_cm=_min_gap_cm(plank),
+    )
+
+    assert length == 30.0
+    assert is_full is False
+    assert is_reused is False
+
+
+def test_leading_piece_ignore_la_chute_si_elle_cree_un_conflit() -> None:
+    plank = _lame()
+    previous_row_joints = [70.0, 160.0, 250.0]
+
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=4,
+        plank=plank,
+        previous_row_offcut_cm=70.0,
+        segment_start_cm=0.0,
+        segment_length_cm=300.0,
+        previous_row_joints=previous_row_joints,
+        min_gap_cm=_min_gap_cm(plank),
+    )
+
+    assert length == 30.0
     assert is_full is False
     assert is_reused is False
 

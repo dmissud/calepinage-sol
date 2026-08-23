@@ -65,18 +65,58 @@ def _fill_interval(
     return pieces
 
 
-def _leading_piece_for_row(
+def _candidate_leading_pieces(
     row_index: int,
     plank: Plank,
     previous_row_offcut_cm: float | None,
+    min_gap_cm: float,
+) -> list[tuple[float, bool, bool]]:
+    candidates: list[tuple[float, bool, bool]] = []
+    if previous_row_offcut_cm is not None and previous_row_offcut_cm >= min_gap_cm:
+        candidates.append((previous_row_offcut_cm, False, True))
+    for shift in range(3):
+        offset_cm = ((row_index + shift) % 3) * (plank.length_cm / 3)
+        candidates.append((plank.length_cm - offset_cm, offset_cm == 0, False))
+    return candidates
+
+
+def _segment_joints_for_leading(
+    start_cm: float,
+    length_cm: float,
+    plank: Plank,
+    leading: tuple[float, bool, bool],
+) -> list[float]:
+    leading_length, leading_is_full, leading_is_reused = leading
+    pieces = _fill_interval(
+        length_cm, plank.length_cm, leading_length, leading_is_full, leading_is_reused
+    )
+    cursor = start_cm
+    joints = []
+    for piece in pieces[:-1]:
+        cursor += piece.length_cm
+        joints.append(cursor)
+    return joints
+
+
+def _choose_leading_piece(
+    row_index: int,
+    plank: Plank,
+    previous_row_offcut_cm: float | None,
+    segment_start_cm: float,
+    segment_length_cm: float,
+    previous_row_joints: list[float],
+    min_gap_cm: float,
 ) -> tuple[float, bool, bool]:
-    reuse_threshold_cm = plank.min_joint_offset_fraction * plank.length_cm
-    if previous_row_offcut_cm is not None and previous_row_offcut_cm >= reuse_threshold_cm:
-        return previous_row_offcut_cm, False, True
+    candidates = _candidate_leading_pieces(row_index, plank, previous_row_offcut_cm, min_gap_cm)
+    for candidate in candidates:
+        joints = _segment_joints_for_leading(segment_start_cm, segment_length_cm, plank, candidate)
+        if not any(
+            abs(joint - other) < min_gap_cm for joint in joints for other in previous_row_joints
+        ):
+            return candidate
 
     offset_cm = (row_index % 3) * (plank.length_cm / 3)
-    leading_length_cm = plank.length_cm - offset_cm
-    return leading_length_cm, offset_cm == 0, False
+    return plank.length_cm - offset_cm, offset_cm == 0, False
 
 
 class _SegmentGeometry(NamedTuple):
@@ -89,16 +129,16 @@ def _build_row(
     geometries: list[_SegmentGeometry],
     plank: Plank,
     previous_row_offcut_cm: float | None,
+    previous_row_joints: list[float],
 ) -> Row:
+    min_gap_cm = plank.min_joint_offset_fraction * plank.length_cm
     segments: list[RowSegment] = []
     for segment_index, geometry in enumerate(geometries):
         start, end = geometry.interval
-        if segment_index == 0:
-            leading_length, leading_is_full, leading_is_reused = _leading_piece_for_row(
-                row_index, plank, previous_row_offcut_cm
-            )
-        else:
-            leading_length, leading_is_full, leading_is_reused = plank.length_cm, True, False
+        offcut_cm = previous_row_offcut_cm if segment_index == 0 else None
+        leading_length, leading_is_full, leading_is_reused = _choose_leading_piece(
+            row_index, plank, offcut_cm, start, end - start, previous_row_joints, min_gap_cm
+        )
         pieces = _fill_interval(
             end - start, plank.length_cm, leading_length, leading_is_full, leading_is_reused
         )
@@ -247,11 +287,13 @@ def build_cutting_plan(
 
     rows: list[Row] = []
     previous_offcut_cm: float | None = None
+    previous_joints: list[float] = []
     for row_index in range(total_rows):
         geometries = _row_segments_geometry(row_index, usable_area, strategy, plank)
-        row = _build_row(row_index, geometries, plank, previous_offcut_cm)
+        row = _build_row(row_index, geometries, plank, previous_offcut_cm, previous_joints)
         rows.append(row)
         previous_offcut_cm = _row_offcut_cm(row, plank)
+        previous_joints = _interior_joint_positions(row)
 
     all_pieces = [
         piece for row in rows for segment in row.segments for piece in segment.pieces
