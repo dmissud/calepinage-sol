@@ -170,32 +170,34 @@ def test_draw_row_label_dessine_un_texte_visible() -> None:
     assert len(colored_pixels) > 0
 
 
-def test_draw_wall_measurements_affiche_la_longueur_de_chaque_mur() -> None:
+def test_draw_wall_measurements_place_la_cote_en_dehors_du_mur() -> None:
     pygame.font.init()
-    surface = pygame.Surface((100, 100))
+    surface = pygame.Surface((150, 150))
     surface.fill((0, 0, 0))
     font = pygame.font.SysFont(None, 20)
     polygon = PolygonResult(
-        points=(Point(0.0, 0.0), Point(50.0, 0.0), Point(50.0, -50.0)),
+        points=(Point(0.0, 0.0), Point(50.0, 0.0), Point(50.0, -100.0)),
         closure_gap_cm=0.0,
         is_closed=True,
     )
     segments = (
         WallSegment(label="a", turn=Turn.DROITE, length_cm=50.0),
-        WallSegment(label="b", turn=Turn.DROITE, length_cm=50.0),
+        WallSegment(label="b", turn=Turn.DROITE, length_cm=100.0),
     )
-    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(0.0, 0.0))
+    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(50.0, 60.0))
 
     draw_wall_measurements(surface, polygon, segments, view, font)
 
-    region = pygame.Rect(15, 0, 20, 20)
-    colored = any(
-        (surface.get_at((x, y)).r, surface.get_at((x, y)).g, surface.get_at((x, y)).b)
-        != (0, 0, 0)
-        for x in range(region.left, region.right)
-        for y in range(region.top, region.bottom)
-    )
-    assert colored
+    def colored(x: int, y: int) -> bool:
+        pixel = surface.get_at((x, y))
+        return (pixel.r, pixel.g, pixel.b) != (0, 0, 0)
+
+    # a point off to the side of the wall, away from the leader line, stays empty
+    assert not colored(120, 60)
+    # the connecting leader line is drawn somewhere between the wall and the label
+    assert colored(75, 45)
+    # the label itself sits well outside the wall
+    assert colored(75, 32)
 
 
 def test_draw_legend_dessine_un_panneau_visible() -> None:

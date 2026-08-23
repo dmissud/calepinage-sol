@@ -1,3 +1,4 @@
+import math
 from typing import NamedTuple
 
 import pygame
@@ -19,8 +20,11 @@ COLOR_ROW_LABEL_BACKGROUND = (255, 255, 255)
 COLOR_ROW_LABEL_TEXT = (20, 20, 20)
 COLOR_MEASUREMENT_TEXT = (20, 20, 20)
 COLOR_MEASUREMENT_BACKGROUND = (255, 255, 255)
+COLOR_MEASUREMENT_LINE = (120, 120, 120)
 
 _BASE36_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_MEASUREMENT_OFFSET_PX = 28
+_MEASUREMENT_PROBE_CM = 1.0
 
 _LEGEND_MARGIN_PX = 10
 _LEGEND_LINE_HEIGHT_PX = 20
@@ -148,9 +152,31 @@ def draw_wall_measurements(
     for index, segment in enumerate(segments):
         start = polygon.points[index]
         end = polygon.points[index + 1]
+        dx, dy = end.x - start.x, end.y - start.y
+        wall_length_cm = math.hypot(dx, dy)
+        if wall_length_cm == 0:
+            continue
         midpoint = Point((start.x + end.x) / 2, (start.y + end.y) / 2)
+        exterior_probe = Point(
+            midpoint.x - dy / wall_length_cm * _MEASUREMENT_PROBE_CM,
+            midpoint.y + dx / wall_length_cm * _MEASUREMENT_PROBE_CM,
+        )
+
+        mid_screen = view.world_to_screen(midpoint)
+        probe_screen = view.world_to_screen(exterior_probe)
+        ndx = probe_screen[0] - mid_screen[0]
+        ndy = probe_screen[1] - mid_screen[1]
+        norm_px = math.hypot(ndx, ndy)
+        if norm_px == 0:
+            continue
+        label_pos = (
+            mid_screen[0] + ndx / norm_px * _MEASUREMENT_OFFSET_PX,
+            mid_screen[1] + ndy / norm_px * _MEASUREMENT_OFFSET_PX,
+        )
+
+        pygame.draw.line(surface, COLOR_MEASUREMENT_LINE, mid_screen, label_pos, width=1)
+
         label = f"{segment.length_cm:.0f} cm"
         text = font.render(label, True, COLOR_MEASUREMENT_TEXT, COLOR_MEASUREMENT_BACKGROUND)
-        screen_pos = view.world_to_screen(midpoint)
-        rect = text.get_rect(center=(round(screen_pos[0]), round(screen_pos[1])))
+        rect = text.get_rect(center=(round(label_pos[0]), round(label_pos[1])))
         surface.blit(text, rect)
