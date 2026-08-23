@@ -78,7 +78,9 @@ def draw_legend(
         + _LEGEND_MARGIN_PX * 3
     )
     height = _LEGEND_MARGIN_PX * 2 + len(items) * _LEGEND_LINE_HEIGHT_PX
-    panel = pygame.Rect(_LEGEND_MARGIN_PX, _LEGEND_MARGIN_PX, width, height)
+    panel = pygame.Rect(
+        surface.get_width() - width - _LEGEND_MARGIN_PX, _LEGEND_MARGIN_PX, width, height
+    )
     pygame.draw.rect(surface, COLOR_LEGEND_BACKGROUND, panel)
     pygame.draw.rect(surface, COLOR_ROOM_OUTLINE, panel, width=1)
 

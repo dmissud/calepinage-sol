@@ -141,5 +141,7 @@ def test_draw_legend_dessine_un_panneau_visible() -> None:
 
     draw_legend(surface, font, "1 : Nord-Sud pour tout")
 
-    pixel = surface.get_at((15, 15))
-    assert (pixel.r, pixel.g, pixel.b) != (0, 0, 0)
+    top_right = surface.get_at((surface.get_width() - 15, 15))
+    assert (top_right.r, top_right.g, top_right.b) != (0, 0, 0)
+    top_left = surface.get_at((15, 15))
+    assert (top_left.r, top_left.g, top_left.b) == (0, 0, 0)
