@@ -170,34 +170,66 @@ def test_draw_row_label_dessine_un_texte_visible() -> None:
     assert len(colored_pixels) > 0
 
 
-def test_draw_wall_measurements_place_la_cote_en_dehors_du_mur() -> None:
+def _carre_cw() -> PolygonResult:
+    return PolygonResult(
+        points=(
+            Point(0.0, 0.0),
+            Point(0.0, -50.0),
+            Point(-50.0, -50.0),
+            Point(-50.0, 0.0),
+            Point(0.0, 0.0),
+        ),
+        closure_gap_cm=0.0,
+        is_closed=True,
+    )
+
+
+def _carre_segments() -> tuple[WallSegment, ...]:
+    return (
+        WallSegment(label="a", turn=Turn.DROITE, length_cm=50.0),
+        WallSegment(label="b", turn=Turn.DROITE, length_cm=50.0),
+        WallSegment(label="c", turn=Turn.DROITE, length_cm=50.0),
+        WallSegment(label="d", turn=Turn.DROITE, length_cm=50.0),
+    )
+
+
+def test_draw_wall_measurements_place_la_cote_a_l_exterieur_sens_horaire() -> None:
     pygame.font.init()
     surface = pygame.Surface((150, 150))
     surface.fill((0, 0, 0))
     font = pygame.font.SysFont(None, 20)
-    polygon = PolygonResult(
-        points=(Point(0.0, 0.0), Point(50.0, 0.0), Point(50.0, -100.0)),
-        closure_gap_cm=0.0,
-        is_closed=True,
-    )
-    segments = (
-        WallSegment(label="a", turn=Turn.DROITE, length_cm=50.0),
-        WallSegment(label="b", turn=Turn.DROITE, length_cm=100.0),
-    )
-    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(50.0, 60.0))
+    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(60.0, 70.0))
 
-    draw_wall_measurements(surface, polygon, segments, view, font)
+    draw_wall_measurements(surface, _carre_cw(), _carre_segments(), view, font)
 
     def colored(x: int, y: int) -> bool:
         pixel = surface.get_at((x, y))
         return (pixel.r, pixel.g, pixel.b) != (0, 0, 0)
 
-    # a point off to the side of the wall, away from the leader line, stays empty
-    assert not colored(120, 60)
-    # the connecting leader line is drawn somewhere between the wall and the label
-    assert colored(75, 45)
-    # the label itself sits well outside the wall
-    assert colored(75, 32)
+    # the room sits at x <= 0; the first wall's cote must land outside, at x > 0
+    assert colored(88, 95)
+    assert not colored(30, 95)
+
+
+def test_draw_wall_measurements_place_la_cote_a_l_exterieur_sens_antihoraire() -> None:
+    pygame.font.init()
+    surface = pygame.Surface((150, 150))
+    surface.fill((0, 0, 0))
+    font = pygame.font.SysFont(None, 20)
+    points = tuple(reversed(_carre_cw().points))
+    polygon = PolygonResult(points=points, closure_gap_cm=0.0, is_closed=True)
+    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(60.0, 70.0))
+
+    draw_wall_measurements(surface, polygon, _carre_segments(), view, font)
+
+    def colored(x: int, y: int) -> bool:
+        pixel = surface.get_at((x, y))
+        return (pixel.r, pixel.g, pixel.b) != (0, 0, 0)
+
+    # the room sits at y <= 0; the first wall (now reversed) must place its
+    # cote outside, at y < 70 (north/up), not inside at y > 70
+    assert colored(35, 42)
+    assert not colored(35, 100)
 
 
 def test_draw_legend_dessine_un_panneau_visible() -> None:

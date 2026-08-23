@@ -142,6 +142,13 @@ def draw_row_label(
     surface.blit(text, rect)
 
 
+def _polygon_signed_area(points: tuple[Point, ...]) -> float:
+    total = 0.0
+    for i in range(len(points) - 1):
+        total += points[i].x * points[i + 1].y - points[i + 1].x * points[i].y
+    return total / 2.0
+
+
 def draw_wall_measurements(
     surface: pygame.Surface,
     polygon: PolygonResult,
@@ -149,6 +156,12 @@ def draw_wall_measurements(
     view: ViewTransform,
     font: pygame.font.Font,
 ) -> None:
+    # exterior is 90° clockwise from the wall direction for a clockwise-wound
+    # polygon (negative signed area) and 90° counter-clockwise otherwise —
+    # different zones (e.g. an annex built by Zone.rectangular_annex) aren't
+    # guaranteed to share the main room's winding.
+    orientation_sign = -1.0 if _polygon_signed_area(polygon.points) > 0 else 1.0
+
     for index, segment in enumerate(segments):
         start = polygon.points[index]
         end = polygon.points[index + 1]
@@ -158,8 +171,8 @@ def draw_wall_measurements(
             continue
         midpoint = Point((start.x + end.x) / 2, (start.y + end.y) / 2)
         exterior_probe = Point(
-            midpoint.x - dy / wall_length_cm * _MEASUREMENT_PROBE_CM,
-            midpoint.y + dx / wall_length_cm * _MEASUREMENT_PROBE_CM,
+            midpoint.x + orientation_sign * (-dy / wall_length_cm) * _MEASUREMENT_PROBE_CM,
+            midpoint.y + orientation_sign * (dx / wall_length_cm) * _MEASUREMENT_PROBE_CM,
         )
 
         mid_screen = view.world_to_screen(midpoint)
