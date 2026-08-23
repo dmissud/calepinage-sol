@@ -101,8 +101,9 @@ calepinage dans `rendering/`.
       entre les deux.
     - longueur minimale de pièce coupée : `plank.min_joint_offset_fraction`
       × longueur de lame — une pièce de fin de rangée trop courte est
-      fusionnée avec la précédente et le total reparti en deux
-      (`_enforce_minimum_piece_length`).
+      corrigée par `_enforce_minimum_piece_length`, qui **emprunte à la
+      lame de tête**, jamais à une lame pleine du milieu (voir la règle
+      d'accroche ci-dessous).
   - **Règle de cycle de pose en quinconce** (prime sur tout le reste,
     décision utilisateur explicite : "le cycle prime") :
     `_cycle_leading_piece(row_index, plank)` — rangée 0 démarre par une
@@ -114,7 +115,19 @@ calepinage dans `rendering/`.
     elle n'est tentée que si la chute de la rangée précédente est
     proche (±10% de la longueur de lame) d'1/3 ou 2/3
     (`_is_close_to_third_or_two_thirds`).
-  - Le sens de remplissage d'une rangée dépend de
+  - **Règle d'accroche mécanique (bords usinés)** : une lame coupée n'a
+  qu'un seul bord usinable (le bord "factory", avec le profil
+  d'emboîtement) — le bord coupé ne peut s'accrocher qu'à un mur, jamais à
+  une autre lame. Une rangée ne peut donc contenir **au plus 2 lames
+  coupées : une en tête (contre le mur de départ), une en fin (contre le
+  mur d'arrivée)** — jamais deux lames coupées adjacentes, et jamais de
+  lame coupée entre deux lames pleines. `_enforce_minimum_piece_length`
+  respecte cette règle en empruntant la longueur manquante à la lame de
+  tête (ou en fusionnant tête+fin en une seule lame coupée aux deux murs
+  si la tête ne peut pas fournir assez sans devenir elle-même trop
+  courte) — ne jamais réintroduire une logique qui couperait une lame
+  pleine du milieu de la rangée pour résoudre ce problème.
+- Le sens de remplissage d'une rangée dépend de
     `plank_axis_direction()` : `_plank_axis_is_reversed(strategy)` est
     vrai pour SUD/OUEST, et inverse le calcul du curseur partout
     (`_build_row`, `_interior_joint_positions`, etc.) — c'est ce qui

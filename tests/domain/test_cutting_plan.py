@@ -175,12 +175,32 @@ def test_enforce_minimum_piece_length_ne_touche_pas_une_derniere_piece_assez_lon
     assert result == pieces
 
 
-def test_enforce_minimum_piece_length_fusionne_une_derniere_piece_trop_courte() -> None:
+def test_enforce_minimum_piece_length_emprunte_a_la_tete_pour_la_derniere_piece_trop_courte() -> None:
+    # une lame coupée n'a qu'un bord usinable (le bord factory) ; le bord
+    # coupé ne peut être accroché qu'à un mur. On ne peut donc jamais couper
+    # une lame pleine du milieu pour combler le manque en fin de rangée :
+    # la longueur manquante est empruntée à la lame de tête.
     pieces = [PlankPiece(100.0, True, False), PlankPiece(5.0, False, False)]
 
     result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
 
-    assert result == [PlankPiece(52.5, False, False), PlankPiece(52.5, False, False)]
+    assert result == [PlankPiece(75.0, False, False), PlankPiece(30.0, False, False)]
+
+
+def test_enforce_minimum_piece_length_preserve_les_lames_pleines_du_milieu() -> None:
+    pieces = [
+        PlankPiece(60.0, False, False),
+        PlankPiece(90.0, True, False),
+        PlankPiece(5.0, False, False),
+    ]
+
+    result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
+
+    assert result == [
+        PlankPiece(35.0, False, False),
+        PlankPiece(90.0, True, False),
+        PlankPiece(30.0, False, False),
+    ]
 
 
 def test_enforce_minimum_piece_length_preserve_la_reutilisation_de_chute() -> None:
@@ -188,7 +208,19 @@ def test_enforce_minimum_piece_length_preserve_la_reutilisation_de_chute() -> No
 
     result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
 
-    assert result == [PlankPiece(24.5, False, True), PlankPiece(24.5, False, False)]
+    assert result == [PlankPiece(49.0, False, True)]
+
+
+def test_enforce_minimum_piece_length_fusionne_tete_et_fin_si_la_tete_ne_suffit_pas() -> None:
+    # sans lame pleine intermédiaire, si la tête ne peut pas emprunter assez
+    # sans devenir elle-même trop courte, il n'y a qu'une seule lame coupée
+    # possible : contre les deux murs à la fois (rangée trop courte pour
+    # accueillir deux lames coupées distinctes).
+    pieces = [PlankPiece(20.0, False, False), PlankPiece(4.0, False, False)]
+
+    result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
+
+    assert result == [PlankPiece(24.0, False, False)]
 
 
 def test_enforce_minimum_piece_length_laisse_une_piece_unique_trop_courte() -> None:
@@ -713,7 +745,10 @@ def test_build_cutting_plan_avec_origine_partagee_aligne_les_rangees() -> None:
     assert min(first_row_ys) == pytest.approx(-70.0)
 
 
-def test_build_cutting_plan_fusionne_la_derniere_piece_trop_courte() -> None:
+def test_build_cutting_plan_emprunte_a_la_tete_pour_une_derniere_piece_trop_courte() -> None:
+    # une lame pleine du milieu (ici la 2e planche entière) ne doit jamais
+    # être coupée pour combler la fin de rangée : seule la tête (l'autre
+    # bout, contre le mur opposé) peut être raccourcie.
     zone = _piece_carree(190.0)
     plank = Plank(90.0, 300.0, 8.0, 0.0, 0.333)
     strategy = NordSudLayoutStrategy()
@@ -722,12 +757,12 @@ def test_build_cutting_plan_fusionne_la_derniere_piece_trop_courte() -> None:
 
     assert len(plan.rows) == 1
     pieces = plan.rows[0].segments[0].pieces
-    assert pieces == [
-        PlankPiece(90.0, True, False),
-        PlankPiece(50.0, False, False),
-        PlankPiece(50.0, False, False),
-    ]
     min_length_cm = plank.min_joint_offset_fraction * plank.length_cm
+    assert pieces == [
+        PlankPiece(90.0 - (min_length_cm - 10.0), False, False),
+        PlankPiece(90.0, True, False),
+        PlankPiece(min_length_cm, False, False),
+    ]
     assert all(piece.is_full or piece.length_cm >= min_length_cm for piece in pieces)
 
 

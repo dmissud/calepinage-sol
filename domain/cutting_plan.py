@@ -70,19 +70,35 @@ def _fill_interval(
 def _enforce_minimum_piece_length(
     pieces: list[PlankPiece], min_piece_length_cm: float
 ) -> list[PlankPiece]:
+    # une lame coupée n'a qu'un seul bord usinable (le bord factory) ; son
+    # bord coupé ne peut être accroché qu'à un mur. Une lame pleine du
+    # milieu de la rangée ne doit donc jamais être sacrifiée pour combler
+    # une dernière pièce trop courte : la longueur manquante est empruntée
+    # à la lame de tête (l'autre bout coupé, contre l'autre mur), jamais à
+    # une lame pleine intermédiaire.
     if len(pieces) < 2:
         return pieces
     last = pieces[-1]
     if last.is_full or last.length_cm >= min_piece_length_cm:
         return pieces
 
-    second_last = pieces[-2]
-    half = (last.length_cm + second_last.length_cm) / 2
-    return [
-        *pieces[:-2],
-        PlankPiece(length_cm=half, is_full=False, is_offcut_reused=second_last.is_offcut_reused),
-        PlankPiece(length_cm=half, is_full=False, is_offcut_reused=False),
-    ]
+    first = pieces[0]
+    shortfall_cm = min_piece_length_cm - last.length_cm
+    if len(pieces) == 2 and first.length_cm - shortfall_cm < min_piece_length_cm:
+        merged = PlankPiece(
+            length_cm=first.length_cm + last.length_cm,
+            is_full=False,
+            is_offcut_reused=first.is_offcut_reused,
+        )
+        return [merged]
+
+    new_first = PlankPiece(
+        length_cm=first.length_cm - shortfall_cm,
+        is_full=False,
+        is_offcut_reused=first.is_offcut_reused,
+    )
+    new_last = PlankPiece(length_cm=min_piece_length_cm, is_full=False, is_offcut_reused=False)
+    return [new_first, *pieces[1:-1], new_last]
 
 
 def _is_close_to_third_or_two_thirds(offcut_cm: float, plank_length_cm: float) -> bool:
