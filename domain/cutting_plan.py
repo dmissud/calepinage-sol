@@ -167,24 +167,40 @@ def _row_layout(extent_cm: float, plank_width_cm: float) -> RowLayout:
     return RowLayout(total_rows, remainder_cm, merge_last_two)
 
 
+def _row_axis_origin_and_sign(
+    strategy: LayoutStrategy, usable_area: BaseGeometry
+) -> tuple[float, float]:
+    minx, miny, maxx, maxy = usable_area.bounds
+    direction = strategy.row_advance_direction()
+    if direction is Direction.EST:
+        return minx, 1.0
+    if direction is Direction.OUEST:
+        return maxx, -1.0
+    if direction is Direction.NORD:
+        return miny, 1.0
+    return maxy, -1.0
+
+
 def _row_band_bounds_cm(
     row_index: int,
-    axis_min: float,
+    axis_origin: float,
+    step_sign: float,
     plank_width_cm: float,
     layout: RowLayout,
 ) -> tuple[float, float]:
     if layout.merge_last_two and row_index >= layout.total_rows - 2:
         adjusted_width = (plank_width_cm + layout.remainder_cm) / 2
-        start = (
-            axis_min
-            + (layout.total_rows - 2) * plank_width_cm
-            + (row_index - (layout.total_rows - 2)) * adjusted_width
-        )
-        return start, start + adjusted_width
+        offset = (layout.total_rows - 2) * plank_width_cm + (
+            row_index - (layout.total_rows - 2)
+        ) * adjusted_width
+        width = adjusted_width
+    else:
+        offset = row_index * plank_width_cm
+        width = layout.remainder_cm if row_index == layout.total_rows - 1 else plank_width_cm
 
-    start = axis_min + row_index * plank_width_cm
-    width = layout.remainder_cm if row_index == layout.total_rows - 1 else plank_width_cm
-    return start, start + width
+    a = axis_origin + step_sign * offset
+    b = a + step_sign * width
+    return (a, b) if a <= b else (b, a)
 
 
 def _piece_polygons(
@@ -363,17 +379,15 @@ def build_cutting_plan(
 ) -> CuttingPlan:
     usable_area = _usable_area(zone, plank, obstacles)
     minx, miny, maxx, maxy = usable_area.bounds
-    if _row_advance_is_horizontal(strategy):
-        axis_min, extent_cm = minx, maxx - minx
-    else:
-        axis_min, extent_cm = miny, maxy - miny
+    extent_cm = (maxx - minx) if _row_advance_is_horizontal(strategy) else (maxy - miny)
     layout = _row_layout(extent_cm, plank.width_cm)
+    axis_origin, step_sign = _row_axis_origin_and_sign(strategy, usable_area)
 
     rows: list[Row] = []
     previous_offcut_cm: float | None = None
     previous_joints: list[float] = []
     for row_index in range(layout.total_rows):
-        band_bounds = _row_band_bounds_cm(row_index, axis_min, plank.width_cm, layout)
+        band_bounds = _row_band_bounds_cm(row_index, axis_origin, step_sign, plank.width_cm, layout)
         geometries = _row_segments_geometry(row_index, usable_area, strategy, band_bounds)
         row = _build_row(
             row_index,

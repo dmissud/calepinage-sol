@@ -19,7 +19,7 @@ def test_est_ouest_pose_les_lames_selon_l_axe_est_ouest() -> None:
     strategy = EstOuestLayoutStrategy()
 
     assert strategy.plank_axis_direction() == Direction.EST
-    assert strategy.row_advance_direction() == Direction.NORD
+    assert strategy.row_advance_direction() == Direction.SUD
 
 
 def _zone(label: str) -> Zone:

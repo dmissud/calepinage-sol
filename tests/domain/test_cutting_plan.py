@@ -11,6 +11,7 @@ from domain.cutting_plan import (
     _enforce_minimum_piece_length,
     _fill_interval,
     _piece_polygons,
+    _row_axis_origin_and_sign,
     _row_band_bounds_cm,
     _row_layout,
     _row_segments_geometry,
@@ -18,7 +19,7 @@ from domain.cutting_plan import (
     build_cutting_plan,
 )
 from domain.directions import Direction, Turn
-from domain.layout import NordSudLayoutStrategy
+from domain.layout import EstOuestLayoutStrategy, NordSudLayoutStrategy
 from domain.plank import Plank
 from domain.room import DoorAnchor, Obstacle, Point, WallSegment, Zone
 
@@ -441,11 +442,41 @@ def test_row_layout_fusionne_les_deux_dernieres_rangees_si_le_reste_est_trop_fin
 def test_row_band_bounds_repartit_la_largeur_sur_les_deux_dernieres_rangees() -> None:
     layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
 
-    bounds = [_row_band_bounds_cm(i, 0.0, 90.0, layout) for i in range(layout.total_rows)]
+    bounds = [_row_band_bounds_cm(i, 0.0, 1.0, 90.0, layout) for i in range(layout.total_rows)]
 
     assert bounds == [(0.0, 90.0), (90.0, 180.0), (180.0, 226.0), (226.0, 272.0)]
     widths = [end - start for start, end in bounds]
     assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
+
+
+def test_row_band_bounds_avec_un_signe_negatif_part_de_l_origine_et_descend() -> None:
+    layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
+
+    bounds = [_row_band_bounds_cm(i, 272.0, -1.0, 90.0, layout) for i in range(layout.total_rows)]
+
+    assert bounds == [(182.0, 272.0), (92.0, 182.0), (46.0, 92.0), (0.0, 46.0)]
+
+
+def test_row_axis_origin_and_sign_nord_sud_part_de_l_ouest() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+    usable = _usable_area(zone, plank, obstacles=())
+
+    origin, sign = _row_axis_origin_and_sign(NordSudLayoutStrategy(), usable)
+
+    assert origin == -300.0
+    assert sign == 1.0
+
+
+def test_row_axis_origin_and_sign_est_ouest_part_du_nord() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+    usable = _usable_area(zone, plank, obstacles=())
+
+    origin, sign = _row_axis_origin_and_sign(EstOuestLayoutStrategy(), usable)
+
+    assert origin == 0.0
+    assert sign == -1.0
 
 
 def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
