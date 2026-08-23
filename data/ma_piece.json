@@ -23,7 +23,7 @@
       { "label": "Mur8", "turn": "DROITE", "length_cm": 259 },
       { "label": "Jog-sortie", "turn": "DROITE", "length_cm": 28 },
       { "label": "Jog-longe", "turn": "GAUCHE", "length_cm": 8 },
-      { "label": "Jog-retour", "turn": "GAUCHE", "length_cm": 96 },
+      { "label": "Jog-retour", "turn": "GAUCHE", "length_cm": 88 },
       { "label": "Mur9", "turn": "DROITE", "length_cm": 581 }
     ]
   },
@@ -31,8 +31,8 @@
     {
       "label": "Petite piece",
       "attache": { "mur": "Porte", "centree_sur_ouverture": true },
-      "width_cm": 160,
-      "depth_cm": 360,
+      "width_cm": 155,
+      "depth_cm": 322,
       "direction_depuis_porte": "PERPENDICULAIRE_EXTERIEUR"
     }
   ]

@@ -1,5 +1,6 @@
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import pygame
 
@@ -17,10 +18,15 @@ from domain.room import DoorAnchor, Point, PolygonResult, Room, Zone
 from rendering.draw import (
     PlacedPiece,
     compute_placed_pieces,
+    draw_legend,
     draw_plank_piece,
     draw_room,
+    draw_row_label,
     draw_transition_line,
+    draw_wall_measurements,
     piece_color,
+    piece_dimensions_cm,
+    row_label,
 )
 from rendering.view import ViewTransform
 
@@ -29,6 +35,34 @@ _PAN_STEP_PX = 20.0
 _ZOOM_STEP = 1.1
 _INITIAL_VIEW_MARGIN_RATIO = 0.9
 _WINDOW_SIZE = (1000, 800)
+
+
+class DisplayMode(NamedTuple):
+    label: str
+    show_pieces: bool
+    main_strategy: LayoutStrategy
+    annexe_strategy: LayoutStrategy
+
+
+_DISPLAY_MODES: list[DisplayMode] = [
+    DisplayMode(
+        "0 : plan seul (pas de lames)", False, NordSudLayoutStrategy(), NordSudLayoutStrategy()
+    ),
+    DisplayMode("1 : Nord-Sud pour tout", True, NordSudLayoutStrategy(), NordSudLayoutStrategy()),
+    DisplayMode("2 : Est-Ouest pour tout", True, EstOuestLayoutStrategy(), EstOuestLayoutStrategy()),
+    DisplayMode(
+        "4 : Nord-Sud pièce principale, Est-Ouest petite pièce",
+        True,
+        NordSudLayoutStrategy(),
+        EstOuestLayoutStrategy(),
+    ),
+    DisplayMode(
+        "5 : Est-Ouest pièce principale, Nord-Sud petite pièce",
+        True,
+        EstOuestLayoutStrategy(),
+        NordSudLayoutStrategy(),
+    ),
+]
 
 
 def _zone_from_room(room: Room, label: str) -> Zone:
@@ -65,12 +99,12 @@ def _initial_view(
 
 
 def _piece_screen_rect(placed: PlacedPiece, view: ViewTransform) -> pygame.Rect:
-    x, y, width, height = placed.rect_cm
-    corner_a = view.world_to_screen(Point(x, y))
-    corner_b = view.world_to_screen(Point(x + width, y + height))
-    left = min(corner_a[0], corner_b[0])
-    top = min(corner_a[1], corner_b[1])
-    return pygame.Rect(left, top, abs(corner_b[0] - corner_a[0]), abs(corner_b[1] - corner_a[1]))
+    screen_points = [
+        view.world_to_screen(Point(x, y)) for shape in placed.shapes_cm for x, y in shape
+    ]
+    xs = [point[0] for point in screen_points]
+    ys = [point[1] for point in screen_points]
+    return pygame.Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
 
 
 def _hit_test(
@@ -80,6 +114,18 @@ def _hit_test(
         if _piece_screen_rect(placed, view).collidepoint(mouse_pos):
             return placed
     return None
+
+
+def _row_label_positions(plan: CuttingPlan) -> list[tuple[str, Point]]:
+    positions: list[tuple[str, Point]] = []
+    for row in plan.rows:
+        if not row.segments or not row.segments[0].pieces or not row.segments[0].piece_shapes[0]:
+            continue
+        shape = row.segments[0].piece_shapes[0][0]
+        centroid_x = sum(point[0] for point in shape) / len(shape)
+        centroid_y = sum(point[1] for point in shape) / len(shape)
+        positions.append((row_label(row.index), Point(centroid_x, centroid_y)))
+    return positions
 
 
 def _export_plans(plans: list[CuttingPlan]) -> Path:
@@ -109,15 +155,16 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
         for zone in zones
     ]
 
-    strategies: list[LayoutStrategy] = [NordSudLayoutStrategy(), EstOuestLayoutStrategy()]
-    strategy_index = 0
+    mode_index = 1
 
     def build_plans() -> list[CuttingPlan]:
-        strategy = strategies[strategy_index]
-        return [
-            build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
-            for zone in render_zones
-        ]
+        mode = _DISPLAY_MODES[mode_index]
+        plans = [build_cutting_plan(zone=main_zone, strategy=mode.main_strategy, plank=plank)]
+        plans.extend(
+            build_cutting_plan(zone=zone, strategy=mode.annexe_strategy, plank=plank)
+            for zone in zones
+        )
+        return plans
 
     plans = build_plans()
     view = _initial_view(polygons, screen.get_size())
@@ -129,7 +176,7 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
                 running = False
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_TAB:
-                    strategy_index = (strategy_index + 1) % len(strategies)
+                    mode_index = (mode_index + 1) % len(_DISPLAY_MODES)
                     plans = build_plans()
                 elif event.key == pygame.K_e:
                     _export_plans(plans)
@@ -154,16 +201,23 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
         if dx or dy:
             view = view.panned(dx, dy)
 
+        current_mode = _DISPLAY_MODES[mode_index]
+
         screen.fill((250, 250, 245))
-        for polygon in polygons:
+        for polygon, zone in zip(polygons, render_zones):
             draw_room(screen, polygon, view)
+            if not current_mode.show_pieces:
+                draw_wall_measurements(screen, polygon, zone.segments, view, font)
 
         all_placed_pieces: list[PlacedPiece] = []
-        for plan in plans:
-            placed_pieces = compute_placed_pieces(plan)
-            all_placed_pieces.extend(placed_pieces)
-            for placed in placed_pieces:
-                draw_plank_piece(screen, placed, view, piece_color(placed.piece))
+        if current_mode.show_pieces:
+            for plan in plans:
+                placed_pieces = compute_placed_pieces(plan)
+                all_placed_pieces.extend(placed_pieces)
+                for placed in placed_pieces:
+                    draw_plank_piece(screen, placed, view, piece_color(placed.piece))
+                for label, position_cm in _row_label_positions(plan):
+                    draw_row_label(screen, font, label, position_cm, view)
 
         for transition in transitions:
             draw_transition_line(screen, transition, view)
@@ -171,9 +225,13 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
         mouse_pos = pygame.mouse.get_pos()
         hovered = _hit_test(all_placed_pieces, view, mouse_pos)
         if hovered is not None:
-            label = f"{hovered.piece.length_cm:.1f} cm"
+            length_cm, width_cm = piece_dimensions_cm(hovered)
+            label = f"{length_cm:.1f} x {width_cm:.1f} cm"
             text = font.render(label, True, (0, 0, 0), (255, 255, 255))
             screen.blit(text, (mouse_pos[0] + 12, mouse_pos[1] + 12))
+
+        full_planks_count = sum(plan.full_planks_count for plan in plans)
+        draw_legend(screen, font, current_mode.label, full_planks_count)
 
         pygame.display.flip()
         clock.tick(60)
