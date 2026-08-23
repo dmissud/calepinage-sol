@@ -1,14 +1,18 @@
 import pytest
 
 from domain.cutting_plan import (
+    _MIN_ROW_WIDTH_CM,
     CuttingPlan,
     JointConflict,
     PlankPiece,
     Row,
     RowSegment,
     _choose_leading_piece,
+    _enforce_minimum_piece_length,
     _fill_interval,
     _piece_polygons,
+    _row_band_bounds_cm,
+    _row_layout,
     _row_segments_geometry,
     _usable_area,
     build_cutting_plan,
@@ -158,6 +162,46 @@ def test_fill_interval_vide_ne_produit_aucune_piece() -> None:
     )
 
     assert pieces == []
+
+
+def test_enforce_minimum_piece_length_ne_touche_pas_une_derniere_piece_assez_longue() -> None:
+    pieces = [PlankPiece(100.0, True, False), PlankPiece(50.0, False, False)]
+
+    result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
+
+    assert result == pieces
+
+
+def test_enforce_minimum_piece_length_fusionne_une_derniere_piece_trop_courte() -> None:
+    pieces = [PlankPiece(100.0, True, False), PlankPiece(5.0, False, False)]
+
+    result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
+
+    assert result == [PlankPiece(52.5, False, False), PlankPiece(52.5, False, False)]
+
+
+def test_enforce_minimum_piece_length_preserve_la_reutilisation_de_chute() -> None:
+    pieces = [PlankPiece(45.0, False, True), PlankPiece(4.0, False, False)]
+
+    result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
+
+    assert result == [PlankPiece(24.5, False, True), PlankPiece(24.5, False, False)]
+
+
+def test_enforce_minimum_piece_length_laisse_une_piece_unique_trop_courte() -> None:
+    pieces = [PlankPiece(3.0, False, False)]
+
+    result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
+
+    assert result == pieces
+
+
+def test_enforce_minimum_piece_length_ignore_une_derniere_piece_entiere() -> None:
+    pieces = [PlankPiece(100.0, True, False), PlankPiece(20.0, True, False)]
+
+    result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
+
+    assert result == pieces
 
 
 def _min_gap_cm(plank: Plank) -> float:
@@ -331,7 +375,7 @@ def test_row_segments_geometry_avec_obstacle_traversant_donne_deux_segments() ->
     strategy = NordSudLayoutStrategy()
 
     geometries = _row_segments_geometry(
-        row_index=1, usable_area=usable, strategy=strategy, plank=plank
+        row_index=1, usable_area=usable, strategy=strategy, band_bounds=(-200.0, -100.0)
     )
 
     assert [g.interval for g in geometries] == [(-300.0, -150.0), (-100.0, 0.0)]
@@ -345,7 +389,7 @@ def test_piece_polygons_retrecit_la_forme_quand_un_obstacle_reduit_la_place() ->
     strategy = NordSudLayoutStrategy()
 
     polygons = _piece_polygons(
-        usable, strategy, plank, row_index=1, piece_start_cm=-300.0, piece_length_cm=300.0
+        usable, strategy, band_bounds=(-200.0, -100.0), piece_start_cm=-300.0, piece_length_cm=300.0
     )
 
     assert len(polygons) == 1
@@ -361,13 +405,47 @@ def test_piece_polygons_ne_deborde_pas_de_la_derniere_rangee() -> None:
     strategy = NordSudLayoutStrategy()
 
     polygons = _piece_polygons(
-        usable, strategy, plank, row_index=3, piece_start_cm=-300.0, piece_length_cm=90.0
+        usable, strategy, band_bounds=(-30.0, 0.0), piece_start_cm=-300.0, piece_length_cm=90.0
     )
 
     assert len(polygons) == 1
     xs = [point[0] for point in polygons[0]]
     assert min(xs) == pytest.approx(-30.0)
     assert max(xs) == pytest.approx(0.0)
+
+
+def test_row_layout_sans_reste_ne_fusionne_rien() -> None:
+    layout = _row_layout(extent_cm=300.0, plank_width_cm=100.0)
+
+    assert layout.total_rows == 3
+    assert layout.remainder_cm == 100.0
+    assert layout.merge_last_two is False
+
+
+def test_row_layout_avec_un_reste_suffisant_ne_fusionne_rien() -> None:
+    layout = _row_layout(extent_cm=300.0, plank_width_cm=90.0)
+
+    assert layout.total_rows == 4
+    assert layout.remainder_cm == 30.0
+    assert layout.merge_last_two is False
+
+
+def test_row_layout_fusionne_les_deux_dernieres_rangees_si_le_reste_est_trop_fin() -> None:
+    layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
+
+    assert layout.total_rows == 4
+    assert layout.remainder_cm == pytest.approx(2.0)
+    assert layout.merge_last_two is True
+
+
+def test_row_band_bounds_repartit_la_largeur_sur_les_deux_dernieres_rangees() -> None:
+    layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
+
+    bounds = [_row_band_bounds_cm(i, 0.0, 90.0, layout) for i in range(layout.total_rows)]
+
+    assert bounds == [(0.0, 90.0), (90.0, 180.0), (180.0, 226.0), (226.0, 272.0)]
+    widths = [end - start for start, end in bounds]
+    assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
 
 
 def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
@@ -422,6 +500,37 @@ def test_build_cutting_plan_decoupe_la_derniere_rangee_qui_ne_tient_pas_entierem
     assert len(plan.rows) == 4
     widths = [_row_x_bounds(row)[1] - _row_x_bounds(row)[0] for row in plan.rows]
     assert widths == [90.0, 90.0, 90.0, 30.0]
+
+
+def test_build_cutting_plan_repartit_la_largeur_quand_la_derniere_rangee_serait_trop_fine() -> None:
+    zone = _piece_carree(272.0)
+    plank = Plank(90.0, 90.0, 8.0, 0.0, 0.333)
+    strategy = NordSudLayoutStrategy()
+
+    plan = build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
+
+    assert len(plan.rows) == 4
+    widths = [_row_x_bounds(row)[1] - _row_x_bounds(row)[0] for row in plan.rows]
+    assert widths == pytest.approx([90.0, 90.0, 46.0, 46.0])
+    assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
+
+
+def test_build_cutting_plan_fusionne_la_derniere_piece_trop_courte() -> None:
+    zone = _piece_carree(190.0)
+    plank = Plank(90.0, 300.0, 8.0, 0.0, 0.333)
+    strategy = NordSudLayoutStrategy()
+
+    plan = build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
+
+    assert len(plan.rows) == 1
+    pieces = plan.rows[0].segments[0].pieces
+    assert pieces == [
+        PlankPiece(90.0, True, False),
+        PlankPiece(50.0, False, False),
+        PlankPiece(50.0, False, False),
+    ]
+    min_length_cm = plank.min_joint_offset_fraction * plank.length_cm
+    assert all(piece.is_full or piece.length_cm >= min_length_cm for piece in pieces)
 
 
 def test_validate_joint_offsets_ne_signale_rien_sur_le_motif_en_quinconce() -> None:

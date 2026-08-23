@@ -12,6 +12,7 @@ from domain.plank import Plank
 from domain.room import Obstacle, Zone
 
 _BAND_MARGIN_CM = 100_000.0
+_MIN_ROW_WIDTH_CM = 8.0
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,24 @@ def _fill_interval(
     return pieces
 
 
+def _enforce_minimum_piece_length(
+    pieces: list[PlankPiece], min_piece_length_cm: float
+) -> list[PlankPiece]:
+    if len(pieces) < 2:
+        return pieces
+    last = pieces[-1]
+    if last.is_full or last.length_cm >= min_piece_length_cm:
+        return pieces
+
+    second_last = pieces[-2]
+    half = (last.length_cm + second_last.length_cm) / 2
+    return [
+        *pieces[:-2],
+        PlankPiece(length_cm=half, is_full=False, is_offcut_reused=second_last.is_offcut_reused),
+        PlankPiece(length_cm=half, is_full=False, is_offcut_reused=False),
+    ]
+
+
 def _candidate_leading_pieces(
     row_index: int,
     plank: Plank,
@@ -85,11 +104,13 @@ def _segment_joints_for_leading(
     length_cm: float,
     plank: Plank,
     leading: tuple[float, bool, bool],
+    min_piece_length_cm: float,
 ) -> list[float]:
     leading_length, leading_is_full, leading_is_reused = leading
     pieces = _fill_interval(
         length_cm, plank.length_cm, leading_length, leading_is_full, leading_is_reused
     )
+    pieces = _enforce_minimum_piece_length(pieces, min_piece_length_cm)
     cursor = start_cm
     joints = []
     for piece in pieces[:-1]:
@@ -108,37 +129,75 @@ def _choose_leading_piece(
     min_gap_cm: float,
 ) -> tuple[float, bool, bool]:
     candidates = _candidate_leading_pieces(row_index, plank, previous_row_offcut_cm, min_gap_cm)
+    best_candidate = candidates[0]
+    best_conflict_count: int | None = None
     for candidate in candidates:
-        joints = _segment_joints_for_leading(segment_start_cm, segment_length_cm, plank, candidate)
-        if not any(
-            abs(joint - other) < min_gap_cm for joint in joints for other in previous_row_joints
-        ):
+        joints = _segment_joints_for_leading(
+            segment_start_cm, segment_length_cm, plank, candidate, min_gap_cm
+        )
+        conflict_count = sum(
+            1
+            for joint in joints
+            for other in previous_row_joints
+            if abs(joint - other) < min_gap_cm
+        )
+        if conflict_count == 0:
             return candidate
+        if best_conflict_count is None or conflict_count < best_conflict_count:
+            best_conflict_count = conflict_count
+            best_candidate = candidate
 
-    offset_cm = (row_index % 3) * (plank.length_cm / 3)
-    return plank.length_cm - offset_cm, offset_cm == 0, False
+    return best_candidate
 
 
 class _SegmentGeometry(NamedTuple):
     interval: tuple[float, float]
 
 
+class RowLayout(NamedTuple):
+    total_rows: int
+    remainder_cm: float
+    merge_last_two: bool
+
+
+def _row_layout(extent_cm: float, plank_width_cm: float) -> RowLayout:
+    total_rows = math.ceil(extent_cm / plank_width_cm)
+    remainder_cm = extent_cm - (total_rows - 1) * plank_width_cm
+    merge_last_two = total_rows > 1 and 0 < remainder_cm < _MIN_ROW_WIDTH_CM
+    return RowLayout(total_rows, remainder_cm, merge_last_two)
+
+
+def _row_band_bounds_cm(
+    row_index: int,
+    axis_min: float,
+    plank_width_cm: float,
+    layout: RowLayout,
+) -> tuple[float, float]:
+    if layout.merge_last_two and row_index >= layout.total_rows - 2:
+        adjusted_width = (plank_width_cm + layout.remainder_cm) / 2
+        start = (
+            axis_min
+            + (layout.total_rows - 2) * plank_width_cm
+            + (row_index - (layout.total_rows - 2)) * adjusted_width
+        )
+        return start, start + adjusted_width
+
+    start = axis_min + row_index * plank_width_cm
+    width = layout.remainder_cm if row_index == layout.total_rows - 1 else plank_width_cm
+    return start, start + width
+
+
 def _piece_polygons(
     usable_area: BaseGeometry,
     strategy: LayoutStrategy,
-    plank: Plank,
-    row_index: int,
+    band_bounds: tuple[float, float],
     piece_start_cm: float,
     piece_length_cm: float,
 ) -> list[tuple[tuple[float, float], ...]]:
-    minx, miny, maxx, maxy = usable_area.bounds
+    band_start, band_end = band_bounds
     if _row_advance_is_horizontal(strategy):
-        band_start = minx + row_index * plank.width_cm
-        band_end = band_start + plank.width_cm
         piece_box = box(band_start, piece_start_cm, band_end, piece_start_cm + piece_length_cm)
     else:
-        band_start = miny + row_index * plank.width_cm
-        band_end = band_start + plank.width_cm
         piece_box = box(piece_start_cm, band_start, piece_start_cm + piece_length_cm, band_end)
 
     polygons = _as_polygons(piece_box.intersection(usable_area)) or [piece_box]
@@ -155,6 +214,7 @@ def _build_row(
     previous_row_joints: list[float],
     usable_area: BaseGeometry,
     strategy: LayoutStrategy,
+    band_bounds: tuple[float, float],
 ) -> Row:
     min_gap_cm = plank.min_joint_offset_fraction * plank.length_cm
     segments: list[RowSegment] = []
@@ -167,11 +227,12 @@ def _build_row(
         pieces = _fill_interval(
             end - start, plank.length_cm, leading_length, leading_is_full, leading_is_reused
         )
+        pieces = _enforce_minimum_piece_length(pieces, min_gap_cm)
         piece_shapes = []
         cursor = start
         for piece in pieces:
             piece_shapes.append(
-                _piece_polygons(usable_area, strategy, plank, row_index, cursor, piece.length_cm)
+                _piece_polygons(usable_area, strategy, band_bounds, cursor, piece.length_cm)
             )
             cursor += piece.length_cm
         segments.append(
@@ -228,17 +289,14 @@ def _row_segments_geometry(
     row_index: int,
     usable_area: BaseGeometry,
     strategy: LayoutStrategy,
-    plank: Plank,
+    band_bounds: tuple[float, float],
 ) -> list[_SegmentGeometry]:
     minx, miny, maxx, maxy = usable_area.bounds
+    band_start, band_end = band_bounds
     if _row_advance_is_horizontal(strategy):
-        band_start = minx + row_index * plank.width_cm
-        band_end = band_start + plank.width_cm
         band = box(band_start, miny - _BAND_MARGIN_CM, band_end, maxy + _BAND_MARGIN_CM)
         axis_is_x = False
     else:
-        band_start = miny + row_index * plank.width_cm
-        band_end = band_start + plank.width_cm
         band = box(minx - _BAND_MARGIN_CM, band_start, maxx + _BAND_MARGIN_CM, band_end)
         axis_is_x = True
 
@@ -250,12 +308,6 @@ def _row_segments_geometry(
         geometries.append(_SegmentGeometry(interval=interval))
     geometries.sort(key=lambda geometry: geometry.interval)
     return geometries
-
-
-def _total_rows(usable_area: BaseGeometry, strategy: LayoutStrategy, plank: Plank) -> int:
-    minx, miny, maxx, maxy = usable_area.bounds
-    extent = (maxx - minx) if _row_advance_is_horizontal(strategy) else (maxy - miny)
-    return math.ceil(extent / plank.width_cm)
 
 
 @dataclass(frozen=True)
@@ -310,15 +362,28 @@ def build_cutting_plan(
     obstacles: tuple[Obstacle, ...] = (),
 ) -> CuttingPlan:
     usable_area = _usable_area(zone, plank, obstacles)
-    total_rows = _total_rows(usable_area, strategy, plank)
+    minx, miny, maxx, maxy = usable_area.bounds
+    if _row_advance_is_horizontal(strategy):
+        axis_min, extent_cm = minx, maxx - minx
+    else:
+        axis_min, extent_cm = miny, maxy - miny
+    layout = _row_layout(extent_cm, plank.width_cm)
 
     rows: list[Row] = []
     previous_offcut_cm: float | None = None
     previous_joints: list[float] = []
-    for row_index in range(total_rows):
-        geometries = _row_segments_geometry(row_index, usable_area, strategy, plank)
+    for row_index in range(layout.total_rows):
+        band_bounds = _row_band_bounds_cm(row_index, axis_min, plank.width_cm, layout)
+        geometries = _row_segments_geometry(row_index, usable_area, strategy, band_bounds)
         row = _build_row(
-            row_index, geometries, plank, previous_offcut_cm, previous_joints, usable_area, strategy
+            row_index,
+            geometries,
+            plank,
+            previous_offcut_cm,
+            previous_joints,
+            usable_area,
+            strategy,
+            band_bounds,
         )
         rows.append(row)
         previous_offcut_cm = _row_offcut_cm(row, plank)
