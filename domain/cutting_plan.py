@@ -95,23 +95,11 @@ def _is_close_to_third_or_two_thirds(offcut_cm: float, plank_length_cm: float) -
     )
 
 
-def _candidate_leading_pieces(
-    row_index: int,
-    plank: Plank,
-    previous_row_offcut_cm: float | None,
-) -> list[tuple[float, bool, bool]]:
-    candidates: list[tuple[float, bool, bool]] = []
-    if previous_row_offcut_cm is not None and _is_close_to_third_or_two_thirds(
-        previous_row_offcut_cm, plank.length_cm
-    ):
-        candidates.append((previous_row_offcut_cm, False, True))
-    for shift in range(3):
-        fraction_index = (row_index + shift) % 3
-        if fraction_index == 0:
-            candidates.append((plank.length_cm, True, False))
-        else:
-            candidates.append((fraction_index * (plank.length_cm / 3), False, False))
-    return candidates
+def _cycle_leading_piece(row_index: int, plank: Plank) -> tuple[float, bool, bool]:
+    fraction_index = row_index % 3
+    if fraction_index == 0:
+        return plank.length_cm, True, False
+    return fraction_index * (plank.length_cm / 3), False, False
 
 
 def _segment_joints_for_leading(
@@ -143,26 +131,21 @@ def _choose_leading_piece(
     previous_row_joints: list[float],
     min_gap_cm: float,
 ) -> tuple[float, bool, bool]:
-    candidates = _candidate_leading_pieces(row_index, plank, previous_row_offcut_cm)
-    best_candidate = candidates[0]
-    best_conflict_count: int | None = None
-    for candidate in candidates:
+    if previous_row_offcut_cm is not None and _is_close_to_third_or_two_thirds(
+        previous_row_offcut_cm, plank.length_cm
+    ):
+        reuse_candidate = (previous_row_offcut_cm, False, True)
         joints = _segment_joints_for_leading(
-            segment_start_cm, segment_length_cm, plank, candidate, min_gap_cm
+            segment_start_cm, segment_length_cm, plank, reuse_candidate, min_gap_cm
         )
-        conflict_count = sum(
-            1
+        if not any(
+            abs(joint - other) < min_gap_cm
             for joint in joints
             for other in previous_row_joints
-            if abs(joint - other) < min_gap_cm
-        )
-        if conflict_count == 0:
-            return candidate
-        if best_conflict_count is None or conflict_count < best_conflict_count:
-            best_conflict_count = conflict_count
-            best_candidate = candidate
+        ):
+            return reuse_candidate
 
-    return best_candidate
+    return _cycle_leading_piece(row_index, plank)
 
 
 class _SegmentGeometry(NamedTuple):

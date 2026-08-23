@@ -347,12 +347,31 @@ def test_leading_piece_ignore_la_chute_si_pas_proche_d_un_tiers_ou_deux_tiers() 
     assert is_reused is False
 
 
-def test_leading_piece_evite_le_conflit_avec_la_rangee_precedente() -> None:
+def test_leading_piece_suit_le_cycle_sans_chute_disponible() -> None:
     plank = _lame()
     previous_row_joints = [70.0, 160.0, 250.0]
 
     length, is_full, is_reused = _choose_leading_piece(
         row_index=4,
+        plank=plank,
+        previous_row_offcut_cm=None,
+        segment_start_cm=0.0,
+        segment_length_cm=300.0,
+        previous_row_joints=previous_row_joints,
+        min_gap_cm=_min_gap_cm(plank),
+    )
+
+    assert length == 30.0
+    assert is_full is False
+    assert is_reused is False
+
+
+def test_leading_piece_garde_le_cycle_meme_si_ca_cree_un_conflit() -> None:
+    plank = _lame()
+    previous_row_joints = [30.0]
+
+    length, is_full, is_reused = _choose_leading_piece(
+        row_index=1,
         plank=plank,
         previous_row_offcut_cm=None,
         segment_start_cm=0.0,
