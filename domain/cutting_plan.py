@@ -13,6 +13,7 @@ from domain.room import Obstacle, Zone
 
 _BAND_MARGIN_CM = 100_000.0
 _MIN_ROW_WIDTH_CM = 8.0
+_LEADING_FRACTION_TOLERANCE = 0.1
 
 
 @dataclass(frozen=True)
@@ -84,18 +85,32 @@ def _enforce_minimum_piece_length(
     ]
 
 
+def _is_close_to_third_or_two_thirds(offcut_cm: float, plank_length_cm: float) -> bool:
+    tolerance_cm = _LEADING_FRACTION_TOLERANCE * plank_length_cm
+    third_cm = plank_length_cm / 3
+    two_thirds_cm = 2 * plank_length_cm / 3
+    return (
+        abs(offcut_cm - third_cm) <= tolerance_cm
+        or abs(offcut_cm - two_thirds_cm) <= tolerance_cm
+    )
+
+
 def _candidate_leading_pieces(
     row_index: int,
     plank: Plank,
     previous_row_offcut_cm: float | None,
-    min_gap_cm: float,
 ) -> list[tuple[float, bool, bool]]:
     candidates: list[tuple[float, bool, bool]] = []
-    if previous_row_offcut_cm is not None and previous_row_offcut_cm >= min_gap_cm:
+    if previous_row_offcut_cm is not None and _is_close_to_third_or_two_thirds(
+        previous_row_offcut_cm, plank.length_cm
+    ):
         candidates.append((previous_row_offcut_cm, False, True))
     for shift in range(3):
-        offset_cm = ((row_index + shift) % 3) * (plank.length_cm / 3)
-        candidates.append((plank.length_cm - offset_cm, offset_cm == 0, False))
+        fraction_index = (row_index + shift) % 3
+        if fraction_index == 0:
+            candidates.append((plank.length_cm, True, False))
+        else:
+            candidates.append((fraction_index * (plank.length_cm / 3), False, False))
     return candidates
 
 
@@ -128,7 +143,7 @@ def _choose_leading_piece(
     previous_row_joints: list[float],
     min_gap_cm: float,
 ) -> tuple[float, bool, bool]:
-    candidates = _candidate_leading_pieces(row_index, plank, previous_row_offcut_cm, min_gap_cm)
+    candidates = _candidate_leading_pieces(row_index, plank, previous_row_offcut_cm)
     best_candidate = candidates[0]
     best_conflict_count: int | None = None
     for candidate in candidates:
