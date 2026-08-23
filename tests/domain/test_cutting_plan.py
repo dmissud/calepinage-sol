@@ -1,0 +1,316 @@
+import pytest
+
+from domain.cutting_plan import (
+    CuttingPlan,
+    JointConflict,
+    PlankPiece,
+    Row,
+    RowSegment,
+    _fill_interval,
+    _leading_piece_for_row,
+    _row_intervals,
+    _usable_area,
+    build_cutting_plan,
+)
+from domain.directions import Direction, Turn
+from domain.layout import NordSudLayoutStrategy
+from domain.plank import Plank
+from domain.room import DoorAnchor, Obstacle, Point, WallSegment, Zone
+
+
+def _piece_carree(cote_cm: float = 300.0) -> Zone:
+    return Zone(
+        label="piece",
+        start_direction=Direction.EST,
+        segments=(
+            WallSegment(label="nord", turn=Turn.DROITE, length_cm=cote_cm),
+            WallSegment(label="est", turn=Turn.DROITE, length_cm=cote_cm),
+            WallSegment(label="sud", turn=Turn.DROITE, length_cm=cote_cm),
+            WallSegment(label="ouest", turn=Turn.DROITE, length_cm=cote_cm),
+        ),
+        anchor=DoorAnchor(wall_label="nord", centered_on_opening=True),
+    )
+
+
+def _lame() -> Plank:
+    return Plank(
+        length_cm=90.0,
+        width_cm=19.3,
+        thickness_mm=8.0,
+        min_edge_gap_mm=8.0,
+        min_joint_offset_fraction=0.333,
+    )
+
+
+def test_plank_piece_expose_ses_attributs() -> None:
+    piece = PlankPiece(length_cm=129.1, is_full=True, is_offcut_reused=False)
+
+    assert piece.length_cm == 129.1
+    assert piece.is_full is True
+    assert piece.is_offcut_reused is False
+
+
+def test_row_segment_expose_son_intervalle_et_ses_pieces() -> None:
+    piece = PlankPiece(length_cm=100.0, is_full=False, is_offcut_reused=False)
+    segment = RowSegment(interval=(0.0, 100.0), pieces=[piece])
+
+    assert segment.interval == (0.0, 100.0)
+    assert segment.pieces == [piece]
+
+
+def test_row_expose_son_index_et_ses_segments() -> None:
+    segment = RowSegment(interval=(0.0, 100.0), pieces=[])
+    row = Row(index=0, segments=[segment])
+
+    assert row.index == 0
+    assert row.segments == [segment]
+
+
+def test_fill_interval_multiple_de_la_longueur_de_lame_ne_produit_que_des_lames_entieres() -> None:
+    pieces = _fill_interval(
+        interval_length_cm=400.0,
+        plank_length_cm=100.0,
+        leading_piece_length_cm=100.0,
+        leading_is_full=True,
+        leading_is_offcut_reused=False,
+    )
+
+    assert pieces == [PlankPiece(100.0, True, False)] * 4
+
+
+def test_fill_interval_ajoute_une_lame_coupee_en_bout() -> None:
+    pieces = _fill_interval(
+        interval_length_cm=250.0,
+        plank_length_cm=100.0,
+        leading_piece_length_cm=100.0,
+        leading_is_full=True,
+        leading_is_offcut_reused=False,
+    )
+
+    assert pieces == [
+        PlankPiece(100.0, True, False),
+        PlankPiece(100.0, True, False),
+        PlankPiece(50.0, False, False),
+    ]
+
+
+def test_fill_interval_avec_une_premiere_piece_decalee() -> None:
+    pieces = _fill_interval(
+        interval_length_cm=200.0,
+        plank_length_cm=90.0,
+        leading_piece_length_cm=60.0,
+        leading_is_full=False,
+        leading_is_offcut_reused=False,
+    )
+
+    assert pieces == [
+        PlankPiece(60.0, False, False),
+        PlankPiece(90.0, True, False),
+        PlankPiece(50.0, False, False),
+    ]
+
+
+def test_fill_interval_avec_une_chute_reutilisee_qui_remplit_exactement() -> None:
+    pieces = _fill_interval(
+        interval_length_cm=45.0,
+        plank_length_cm=100.0,
+        leading_piece_length_cm=45.0,
+        leading_is_full=False,
+        leading_is_offcut_reused=True,
+    )
+
+    assert pieces == [PlankPiece(45.0, False, True)]
+
+
+def test_fill_interval_plus_court_que_la_piece_de_tete_la_coupe() -> None:
+    pieces = _fill_interval(
+        interval_length_cm=60.0,
+        plank_length_cm=100.0,
+        leading_piece_length_cm=100.0,
+        leading_is_full=True,
+        leading_is_offcut_reused=False,
+    )
+
+    assert pieces == [PlankPiece(60.0, False, False)]
+
+
+def test_fill_interval_vide_ne_produit_aucune_piece() -> None:
+    pieces = _fill_interval(
+        interval_length_cm=0.0,
+        plank_length_cm=100.0,
+        leading_piece_length_cm=100.0,
+        leading_is_full=True,
+        leading_is_offcut_reused=False,
+    )
+
+    assert pieces == []
+
+
+def test_leading_piece_rangee_0_est_une_lame_entiere() -> None:
+    length, is_full, is_reused = _leading_piece_for_row(
+        row_index=0, plank=_lame(), previous_row_offcut_cm=None
+    )
+
+    assert length == 90.0
+    assert is_full is True
+    assert is_reused is False
+
+
+def test_leading_piece_rangee_1_est_decalee_d_un_tiers() -> None:
+    length, is_full, is_reused = _leading_piece_for_row(
+        row_index=1, plank=_lame(), previous_row_offcut_cm=None
+    )
+
+    assert length == 60.0
+    assert is_full is False
+    assert is_reused is False
+
+
+def test_leading_piece_rangee_2_est_decalee_de_deux_tiers() -> None:
+    length, is_full, is_reused = _leading_piece_for_row(
+        row_index=2, plank=_lame(), previous_row_offcut_cm=None
+    )
+
+    assert length == 30.0
+    assert is_full is False
+    assert is_reused is False
+
+
+def test_leading_piece_rangee_3_reprend_le_cycle() -> None:
+    length, is_full, is_reused = _leading_piece_for_row(
+        row_index=3, plank=_lame(), previous_row_offcut_cm=None
+    )
+
+    assert length == 90.0
+    assert is_full is True
+    assert is_reused is False
+
+
+def test_leading_piece_reutilise_la_chute_si_assez_longue() -> None:
+    length, is_full, is_reused = _leading_piece_for_row(
+        row_index=1, plank=_lame(), previous_row_offcut_cm=50.0
+    )
+
+    assert length == 50.0
+    assert is_full is False
+    assert is_reused is True
+
+
+def test_leading_piece_ignore_la_chute_si_trop_courte() -> None:
+    length, is_full, is_reused = _leading_piece_for_row(
+        row_index=1, plank=_lame(), previous_row_offcut_cm=20.0
+    )
+
+    assert length == 60.0
+    assert is_full is False
+    assert is_reused is False
+
+
+def test_usable_area_sans_marge_ni_obstacle_couvre_toute_la_zone() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+
+    usable = _usable_area(zone, plank, obstacles=())
+
+    assert usable.bounds == (-300.0, -300.0, 0.0, 0.0)
+
+
+def test_usable_area_retire_les_obstacles_internes() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+    obstacle = Obstacle(origin_cm=Point(-200.0, -150.0), width_cm=100.0, depth_cm=50.0)
+
+    usable = _usable_area(zone, plank, obstacles=(obstacle,))
+
+    assert usable.area == pytest.approx(300.0 * 300.0 - 100.0 * 50.0)
+
+
+def test_row_intervals_avec_obstacle_traversant_donne_deux_segments() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+    obstacle = Obstacle(origin_cm=Point(-200.0, -150.0), width_cm=100.0, depth_cm=50.0)
+    usable = _usable_area(zone, plank, obstacles=(obstacle,))
+    strategy = NordSudLayoutStrategy()
+
+    intervals = _row_intervals(row_index=1, usable_area=usable, strategy=strategy, plank=plank)
+
+    assert intervals == [(-300.0, -150.0), (-100.0, 0.0)]
+
+
+def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+    strategy = NordSudLayoutStrategy()
+
+    plan = build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
+
+    assert len(plan.rows) == 3
+    assert [segment.interval for row in plan.rows for segment in row.segments] == [
+        (-300.0, 0.0),
+        (-300.0, 0.0),
+        (-300.0, 0.0),
+    ]
+    assert [p.pieces for r in plan.rows for p in r.segments] == [
+        [
+            PlankPiece(90.0, True, False),
+            PlankPiece(90.0, True, False),
+            PlankPiece(90.0, True, False),
+            PlankPiece(30.0, False, False),
+        ],
+        [
+            PlankPiece(60.0, False, True),
+            PlankPiece(90.0, True, False),
+            PlankPiece(90.0, True, False),
+            PlankPiece(60.0, False, False),
+        ],
+        [
+            PlankPiece(30.0, False, True),
+            PlankPiece(90.0, True, False),
+            PlankPiece(90.0, True, False),
+            PlankPiece(90.0, True, False),
+        ],
+    ]
+    assert plan.full_planks_count == 8
+    assert plan.waste_margin_percent == pytest.approx(10.0)
+
+
+def test_validate_joint_offsets_ne_signale_rien_sur_le_motif_en_quinconce() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+    plan = build_cutting_plan(zone=zone, strategy=NordSudLayoutStrategy(), plank=plank)
+
+    assert plan.validate_joint_offsets() == []
+
+
+def test_validate_joint_offsets_signale_un_joint_trop_proche() -> None:
+    plank = Plank(length_cm=90.0, width_cm=100.0, thickness_mm=8.0, min_edge_gap_mm=0.0, min_joint_offset_fraction=0.333)
+    row_a = Row(
+        index=0,
+        segments=[
+            RowSegment(
+                interval=(0.0, 180.0),
+                pieces=[PlankPiece(90.0, True, False), PlankPiece(90.0, True, False)],
+            )
+        ],
+    )
+    row_b = Row(
+        index=1,
+        segments=[
+            RowSegment(
+                interval=(0.0, 180.0),
+                pieces=[PlankPiece(100.0, False, False), PlankPiece(80.0, False, False)],
+            )
+        ],
+    )
+    plan = CuttingPlan(
+        zone=_piece_carree(),
+        strategy=NordSudLayoutStrategy(),
+        plank=plank,
+        rows=[row_a, row_b],
+        full_planks_count=2,
+        waste_margin_percent=0.0,
+    )
+
+    conflicts = plan.validate_joint_offsets()
+
+    assert conflicts == [JointConflict(row_index=0, joint_position_cm=90.0, other_row_index=1)]

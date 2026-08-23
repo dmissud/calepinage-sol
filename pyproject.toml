@@ -13,6 +13,7 @@ dev = [
     "pytest>=8.0",
     "pytest-bdd>=7.0",
     "mypy>=1.10",
+    "types-shapely>=2.0",
 ]
 
 [tool.mypy]

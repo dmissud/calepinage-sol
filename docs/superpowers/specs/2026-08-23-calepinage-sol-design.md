@@ -74,6 +74,12 @@ calepinage-sol/
 - Un virage `DROITE` fait pivoter la direction courante de 90° horaire,
   `GAUCHE` de 90° antihoraire, `AUCUN` ne change pas la direction (continuité
   en ligne droite, ex. une porte dans un mur).
+- Le virage porté par un `WallSegment` s'applique **avant** de parcourir ce
+  segment (il détermine la direction du segment lui-même, pas celle du
+  segment suivant). Vérifié empiriquement : c'est la seule convention qui
+  referme le contour du jeu de données réel avec un écart d'environ 10cm ;
+  la convention inverse (virage appliqué après le segment) donne un écart
+  de ~540cm sur ce même jeu de données.
 - Cette convention referme correctement le contour principal du jeu de
   données réel (essentiellement des `DROITE`, avec des paires
   `DROITE`/`GAUCHE` ponctuelles pour les décrochés « Bosse » et « Jog »).
