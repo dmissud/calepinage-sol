@@ -4,6 +4,7 @@ import pygame
 
 from domain.cutting_plan import CuttingPlan, PlankPiece
 from domain.directions import Direction
+from domain.layout import TransitionLine
 from domain.room import Point, PolygonResult
 from rendering.view import ViewTransform
 
@@ -12,6 +13,7 @@ COLOR_PIECE_COUPEE = (188, 143, 143)
 COLOR_PIECE_CHUTE_REUTILISEE = (152, 205, 152)
 COLOR_ROOM_OUTLINE = (40, 40, 40)
 COLOR_PIECE_OUTLINE = (60, 60, 60)
+COLOR_TRANSITION_LINE = (220, 120, 40)
 
 
 class PlacedPiece(NamedTuple):
@@ -49,6 +51,18 @@ def compute_placed_pieces(plan: CuttingPlan) -> list[PlacedPiece]:
 def draw_room(surface: pygame.Surface, polygon: PolygonResult, view: ViewTransform) -> None:
     screen_points = [view.world_to_screen(point) for point in polygon.points]
     pygame.draw.polygon(surface, COLOR_ROOM_OUTLINE, screen_points, width=2)
+
+
+def draw_transition_line(
+    surface: pygame.Surface, transition: TransitionLine, view: ViewTransform
+) -> None:
+    pygame.draw.line(
+        surface,
+        COLOR_TRANSITION_LINE,
+        view.world_to_screen(transition.point_a),
+        view.world_to_screen(transition.point_b),
+        width=4,
+    )
 
 
 def draw_plank_piece(

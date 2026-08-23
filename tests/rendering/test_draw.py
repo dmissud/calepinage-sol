@@ -3,7 +3,7 @@ import pytest
 
 from domain.cutting_plan import CuttingPlan, PlankPiece, Row, RowSegment
 from domain.directions import Direction, Turn
-from domain.layout import EstOuestLayoutStrategy, NordSudLayoutStrategy
+from domain.layout import EstOuestLayoutStrategy, NordSudLayoutStrategy, TransitionLine
 from domain.plank import Plank
 from domain.room import DoorAnchor, Point, PolygonResult, WallSegment, Zone
 from rendering.draw import (
@@ -12,6 +12,7 @@ from rendering.draw import (
     compute_placed_pieces,
     draw_plank_piece,
     draw_room,
+    draw_transition_line,
 )
 from rendering.view import ViewTransform
 
@@ -112,3 +113,20 @@ def test_draw_plank_piece_remplit_le_rectangle() -> None:
 
     pixel = surface.get_at((10, 25))
     assert (pixel.r, pixel.g, pixel.b) == COLOR_PIECE_ENTIERE
+
+
+def test_draw_transition_line_relie_les_deux_points() -> None:
+    surface = pygame.Surface((100, 100))
+    surface.fill((0, 0, 0))
+    transition = TransitionLine(
+        point_a=Point(0.0, 0.0),
+        point_b=Point(50.0, 0.0),
+        zone_a=_zone(),
+        zone_b=_zone(),
+    )
+    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(0.0, 50.0))
+
+    draw_transition_line(surface, transition, view)
+
+    pixel = surface.get_at((25, 50))
+    assert (pixel.r, pixel.g, pixel.b) != (0, 0, 0)

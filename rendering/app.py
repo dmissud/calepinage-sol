@@ -5,10 +5,23 @@ import pygame
 
 from domain.csv_export import export_csv
 from domain.cutting_plan import CuttingPlan, build_cutting_plan
-from domain.layout import EstOuestLayoutStrategy, LayoutStrategy, NordSudLayoutStrategy
+from domain.layout import (
+    EstOuestLayoutStrategy,
+    LayoutStrategy,
+    NordSudLayoutStrategy,
+    TransitionLine,
+    build_transition_line,
+)
 from domain.plank import Plank
-from domain.room import DoorAnchor, Point, Room, Zone
-from rendering.draw import PlacedPiece, compute_placed_pieces, draw_plank_piece, draw_room, piece_color
+from domain.room import DoorAnchor, Point, PolygonResult, Room, Zone
+from rendering.draw import (
+    PlacedPiece,
+    compute_placed_pieces,
+    draw_plank_piece,
+    draw_room,
+    draw_transition_line,
+    piece_color,
+)
 from rendering.view import ViewTransform
 
 _EXPORT_DIR = Path("export")
@@ -27,7 +40,10 @@ def _zone_from_room(room: Room, label: str) -> Zone:
     )
 
 
-def _initial_view(points: tuple[Point, ...], surface_size: tuple[int, int]) -> ViewTransform:
+def _initial_view(
+    polygons: list[PolygonResult], surface_size: tuple[int, int]
+) -> ViewTransform:
+    points = [point for polygon in polygons for point in polygon.points]
     xs = [point.x for point in points]
     ys = [point.y for point in points]
     room_width_cm = max(xs) - min(xs)
@@ -66,27 +82,45 @@ def _hit_test(
     return None
 
 
-def _export_plan(plan: CuttingPlan) -> Path:
+def _export_plans(plans: list[CuttingPlan]) -> Path:
     _EXPORT_DIR.mkdir(exist_ok=True)
     timestamp = time.strftime("%Y%m%d-%H%M%S")
     path = _EXPORT_DIR / f"calepinage_{timestamp}.csv"
-    path.write_text(export_csv(plan))
+    lines: list[str] = []
+    for index, plan in enumerate(plans):
+        plan_lines = export_csv(plan).splitlines()
+        lines.extend(plan_lines if index == 0 else plan_lines[1:])
+    path.write_text("\n".join(lines) + "\n")
     return path
 
 
-def run(room: Room, plank: Plank) -> None:
+def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
     pygame.init()
     screen = pygame.display.set_mode(_WINDOW_SIZE, pygame.RESIZABLE)
     pygame.display.set_caption("Calepinage sol")
     font = pygame.font.SysFont(None, 20)
     clock = pygame.time.Clock()
 
-    zone = _zone_from_room(room, "Pièce principale")
+    main_zone = _zone_from_room(room, "Pièce principale")
+    render_zones = [main_zone, *zones]
+    polygons = [zone.polygon() for zone in render_zones]
+    transitions: list[TransitionLine] = [
+        build_transition_line(zone_a=main_zone, zone_b=zone, parent_room=room)
+        for zone in zones
+    ]
+
     strategies: list[LayoutStrategy] = [NordSudLayoutStrategy(), EstOuestLayoutStrategy()]
     strategy_index = 0
-    plan = build_cutting_plan(zone=zone, strategy=strategies[strategy_index], plank=plank)
-    polygon = zone.polygon()
-    view = _initial_view(polygon.points, screen.get_size())
+
+    def build_plans() -> list[CuttingPlan]:
+        strategy = strategies[strategy_index]
+        return [
+            build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
+            for zone in render_zones
+        ]
+
+    plans = build_plans()
+    view = _initial_view(polygons, screen.get_size())
 
     running = True
     while running:
@@ -96,11 +130,9 @@ def run(room: Room, plank: Plank) -> None:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_TAB:
                     strategy_index = (strategy_index + 1) % len(strategies)
-                    plan = build_cutting_plan(
-                        zone=zone, strategy=strategies[strategy_index], plank=plank
-                    )
+                    plans = build_plans()
                 elif event.key == pygame.K_e:
-                    _export_plan(plan)
+                    _export_plans(plans)
                 elif event.key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS):
                     view = view.zoomed_at(pygame.mouse.get_pos(), _ZOOM_STEP)
                 elif event.key in (pygame.K_MINUS, pygame.K_KP_MINUS):
@@ -123,13 +155,21 @@ def run(room: Room, plank: Plank) -> None:
             view = view.panned(dx, dy)
 
         screen.fill((250, 250, 245))
-        draw_room(screen, polygon, view)
-        placed_pieces = compute_placed_pieces(plan)
-        for placed in placed_pieces:
-            draw_plank_piece(screen, placed, view, piece_color(placed.piece))
+        for polygon in polygons:
+            draw_room(screen, polygon, view)
+
+        all_placed_pieces: list[PlacedPiece] = []
+        for plan in plans:
+            placed_pieces = compute_placed_pieces(plan)
+            all_placed_pieces.extend(placed_pieces)
+            for placed in placed_pieces:
+                draw_plank_piece(screen, placed, view, piece_color(placed.piece))
+
+        for transition in transitions:
+            draw_transition_line(screen, transition, view)
 
         mouse_pos = pygame.mouse.get_pos()
-        hovered = _hit_test(placed_pieces, view, mouse_pos)
+        hovered = _hit_test(all_placed_pieces, view, mouse_pos)
         if hovered is not None:
             label = f"{hovered.piece.length_cm:.1f} cm"
             text = font.render(label, True, (0, 0, 0), (255, 255, 255))
