@@ -1,5 +1,6 @@
 import math
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
@@ -24,13 +25,13 @@ class PlankPiece:
 class RowSegment:
     interval: tuple[float, float]
     pieces: list[PlankPiece]
+    width_interval: tuple[float, float]
 
 
 @dataclass(frozen=True)
 class Row:
     index: int
     segments: list[RowSegment]
-    actual_width_cm: float
 
 
 def _fill_interval(
@@ -78,15 +79,20 @@ def _leading_piece_for_row(
     return leading_length_cm, offset_cm == 0, False
 
 
+class _SegmentGeometry(NamedTuple):
+    interval: tuple[float, float]
+    width_interval: tuple[float, float]
+
+
 def _build_row(
     row_index: int,
-    intervals: list[tuple[float, float]],
+    geometries: list[_SegmentGeometry],
     plank: Plank,
     previous_row_offcut_cm: float | None,
-    actual_width_cm: float,
 ) -> Row:
     segments: list[RowSegment] = []
-    for segment_index, (start, end) in enumerate(intervals):
+    for segment_index, geometry in enumerate(geometries):
+        start, end = geometry.interval
         if segment_index == 0:
             leading_length, leading_is_full, leading_is_reused = _leading_piece_for_row(
                 row_index, plank, previous_row_offcut_cm
@@ -96,8 +102,10 @@ def _build_row(
         pieces = _fill_interval(
             end - start, plank.length_cm, leading_length, leading_is_full, leading_is_reused
         )
-        segments.append(RowSegment(interval=(start, end), pieces=pieces))
-    return Row(index=row_index, segments=segments, actual_width_cm=actual_width_cm)
+        segments.append(
+            RowSegment(interval=geometry.interval, pieces=pieces, width_interval=geometry.width_interval)
+        )
+    return Row(index=row_index, segments=segments)
 
 
 def _row_offcut_cm(row: Row, plank: Plank) -> float | None:
@@ -144,12 +152,12 @@ def _as_polygons(geometry: BaseGeometry) -> list[Polygon]:
     return [g for g in getattr(geometry, "geoms", []) if isinstance(g, Polygon)]
 
 
-def _row_intervals(
+def _row_segments_geometry(
     row_index: int,
     usable_area: BaseGeometry,
     strategy: LayoutStrategy,
     plank: Plank,
-) -> list[tuple[float, float]]:
+) -> list[_SegmentGeometry]:
     minx, miny, maxx, maxy = usable_area.bounds
     if _row_advance_is_horizontal(strategy):
         band_start = minx + row_index * plank.width_cm
@@ -163,33 +171,24 @@ def _row_intervals(
         axis_is_x = True
 
     intersection = band.intersection(usable_area)
-    intervals = []
+    geometries = []
     for polygon in _as_polygons(intersection):
         bounds = polygon.bounds
-        intervals.append((bounds[0], bounds[2]) if axis_is_x else (bounds[1], bounds[3]))
-    intervals.sort()
-    return intervals
+        if axis_is_x:
+            interval = (bounds[0], bounds[2])
+            width_interval = (bounds[1], bounds[3])
+        else:
+            interval = (bounds[1], bounds[3])
+            width_interval = (bounds[0], bounds[2])
+        geometries.append(_SegmentGeometry(interval=interval, width_interval=width_interval))
+    geometries.sort(key=lambda geometry: geometry.interval)
+    return geometries
 
 
 def _total_rows(usable_area: BaseGeometry, strategy: LayoutStrategy, plank: Plank) -> int:
     minx, miny, maxx, maxy = usable_area.bounds
     extent = (maxx - minx) if _row_advance_is_horizontal(strategy) else (maxy - miny)
     return math.ceil(extent / plank.width_cm)
-
-
-def _row_axis_origin_cm(usable_area: BaseGeometry, strategy: LayoutStrategy) -> float:
-    minx, miny, maxx, maxy = usable_area.bounds
-    return minx if _row_advance_is_horizontal(strategy) else miny
-
-
-def _row_actual_width_cm(
-    row_index: int, usable_area: BaseGeometry, strategy: LayoutStrategy, plank: Plank
-) -> float:
-    minx, miny, maxx, maxy = usable_area.bounds
-    axis_min, axis_max = (minx, maxx) if _row_advance_is_horizontal(strategy) else (miny, maxy)
-    band_start = axis_min + row_index * plank.width_cm
-    band_end = min(band_start + plank.width_cm, axis_max)
-    return max(0.0, band_end - band_start)
 
 
 @dataclass(frozen=True)
@@ -207,7 +206,6 @@ class CuttingPlan:
     rows: list[Row]
     full_planks_count: int
     waste_margin_percent: float
-    row_axis_origin_cm: float
 
     def validate_joint_offsets(self) -> list[JointConflict]:
         min_gap_cm = self.plank.min_joint_offset_fraction * self.plank.length_cm
@@ -250,9 +248,8 @@ def build_cutting_plan(
     rows: list[Row] = []
     previous_offcut_cm: float | None = None
     for row_index in range(total_rows):
-        intervals = _row_intervals(row_index, usable_area, strategy, plank)
-        actual_width_cm = _row_actual_width_cm(row_index, usable_area, strategy, plank)
-        row = _build_row(row_index, intervals, plank, previous_offcut_cm, actual_width_cm)
+        geometries = _row_segments_geometry(row_index, usable_area, strategy, plank)
+        row = _build_row(row_index, geometries, plank, previous_offcut_cm)
         rows.append(row)
         previous_offcut_cm = _row_offcut_cm(row, plank)
 
@@ -277,5 +274,4 @@ def build_cutting_plan(
         rows=rows,
         full_planks_count=full_planks_count,
         waste_margin_percent=waste_margin_percent,
-        row_axis_origin_cm=_row_axis_origin_cm(usable_area, strategy),
     )

@@ -24,9 +24,9 @@ def _plan() -> CuttingPlan:
                     PlankPiece(90.0, True, False),
                     PlankPiece(70.0, False, False),
                 ],
+                width_interval=(0.0, 19.3),
             )
         ],
-        actual_width_cm=19.3,
     )
     return CuttingPlan(
         zone=zone,
@@ -35,7 +35,6 @@ def _plan() -> CuttingPlan:
         rows=[row],
         full_planks_count=1,
         waste_margin_percent=5.0,
-        row_axis_origin_cm=0.0,
     )
 
 

@@ -45,15 +45,14 @@ def compute_placed_pieces(plan: CuttingPlan) -> list[PlacedPiece]:
     axis_is_vertical = plan.strategy.plank_axis_direction() in (Direction.NORD, Direction.SUD)
     placed: list[PlacedPiece] = []
     for row in plan.rows:
-        band_start = plan.row_axis_origin_cm + row.index * plan.plank.width_cm
-        band_width = row.actual_width_cm
         for segment in row.segments:
+            width_start, width_end = segment.width_interval
             cursor = segment.interval[0]
             for piece in segment.pieces:
                 rect_cm = (
-                    (band_start, cursor, band_width, piece.length_cm)
+                    (width_start, cursor, width_end - width_start, piece.length_cm)
                     if axis_is_vertical
-                    else (cursor, band_start, piece.length_cm, band_width)
+                    else (cursor, width_start, piece.length_cm, width_end - width_start)
                 )
                 placed.append(PlacedPiece(piece=piece, rect_cm=rect_cm))
                 cursor += piece.length_cm
