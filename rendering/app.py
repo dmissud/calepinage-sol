@@ -21,8 +21,11 @@ from rendering.draw import (
     draw_legend,
     draw_plank_piece,
     draw_room,
+    draw_row_label,
     draw_transition_line,
+    draw_wall_measurements,
     piece_color,
+    row_label,
 )
 from rendering.view import ViewTransform
 
@@ -112,6 +115,18 @@ def _hit_test(
     return None
 
 
+def _row_label_positions(plan: CuttingPlan) -> list[tuple[str, Point]]:
+    positions: list[tuple[str, Point]] = []
+    for row in plan.rows:
+        if not row.segments or not row.segments[0].pieces or not row.segments[0].piece_shapes[0]:
+            continue
+        shape = row.segments[0].piece_shapes[0][0]
+        centroid_x = sum(point[0] for point in shape) / len(shape)
+        centroid_y = sum(point[1] for point in shape) / len(shape)
+        positions.append((row_label(row.index), Point(centroid_x, centroid_y)))
+    return positions
+
+
 def _export_plans(plans: list[CuttingPlan]) -> Path:
     _EXPORT_DIR.mkdir(exist_ok=True)
     timestamp = time.strftime("%Y%m%d-%H%M%S")
@@ -186,8 +201,9 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
             view = view.panned(dx, dy)
 
         screen.fill((250, 250, 245))
-        for polygon in polygons:
+        for polygon, zone in zip(polygons, render_zones):
             draw_room(screen, polygon, view)
+            draw_wall_measurements(screen, polygon, zone.segments, view, font)
 
         current_mode = _DISPLAY_MODES[mode_index]
         all_placed_pieces: list[PlacedPiece] = []
@@ -197,6 +213,8 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
                 all_placed_pieces.extend(placed_pieces)
                 for placed in placed_pieces:
                     draw_plank_piece(screen, placed, view, piece_color(placed.piece))
+                for label, position_cm in _row_label_positions(plan):
+                    draw_row_label(screen, font, label, position_cm, view)
 
         for transition in transitions:
             draw_transition_line(screen, transition, view)

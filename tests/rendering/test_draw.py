@@ -13,7 +13,10 @@ from rendering.draw import (
     draw_legend,
     draw_plank_piece,
     draw_room,
+    draw_row_label,
     draw_transition_line,
+    draw_wall_measurements,
+    row_label,
 )
 from rendering.view import ViewTransform
 
@@ -131,6 +134,68 @@ def test_draw_transition_line_relie_les_deux_points() -> None:
 
     pixel = surface.get_at((25, 50))
     assert (pixel.r, pixel.g, pixel.b) != (0, 0, 0)
+
+
+def test_row_label_chiffres_de_0_a_9() -> None:
+    assert [row_label(i) for i in range(10)] == [str(i) for i in range(10)]
+
+
+def test_row_label_lettres_de_10_a_35() -> None:
+    assert row_label(10) == "A"
+    assert row_label(35) == "Z"
+
+
+def test_row_label_reprend_a_deux_caracteres_apres_z() -> None:
+    assert row_label(36) == "10"
+    assert row_label(44) == "18"
+
+
+def test_draw_row_label_dessine_un_texte_visible() -> None:
+    pygame.font.init()
+    surface = pygame.Surface((100, 100))
+    surface.fill((0, 0, 0))
+    font = pygame.font.SysFont(None, 20)
+    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(0.0, 0.0))
+
+    draw_row_label(surface, font, "A", Point(50.0, -50.0), view)
+
+    region = pygame.Rect(35, 35, 30, 30)
+    colored_pixels = [
+        surface.get_at((x, y))
+        for x in range(region.left, region.right)
+        for y in range(region.top, region.bottom)
+        if (surface.get_at((x, y)).r, surface.get_at((x, y)).g, surface.get_at((x, y)).b)
+        != (0, 0, 0)
+    ]
+    assert len(colored_pixels) > 0
+
+
+def test_draw_wall_measurements_affiche_la_longueur_de_chaque_mur() -> None:
+    pygame.font.init()
+    surface = pygame.Surface((100, 100))
+    surface.fill((0, 0, 0))
+    font = pygame.font.SysFont(None, 20)
+    polygon = PolygonResult(
+        points=(Point(0.0, 0.0), Point(50.0, 0.0), Point(50.0, -50.0)),
+        closure_gap_cm=0.0,
+        is_closed=True,
+    )
+    segments = (
+        WallSegment(label="a", turn=Turn.DROITE, length_cm=50.0),
+        WallSegment(label="b", turn=Turn.DROITE, length_cm=50.0),
+    )
+    view = ViewTransform(scale_px_per_cm=1.0, offset_px=(0.0, 0.0))
+
+    draw_wall_measurements(surface, polygon, segments, view, font)
+
+    region = pygame.Rect(15, 0, 20, 20)
+    colored = any(
+        (surface.get_at((x, y)).r, surface.get_at((x, y)).g, surface.get_at((x, y)).b)
+        != (0, 0, 0)
+        for x in range(region.left, region.right)
+        for y in range(region.top, region.bottom)
+    )
+    assert colored
 
 
 def test_draw_legend_dessine_un_panneau_visible() -> None:

@@ -4,7 +4,7 @@ import pygame
 
 from domain.cutting_plan import CuttingPlan, PlankPiece
 from domain.layout import TransitionLine
-from domain.room import Point, PolygonResult
+from domain.room import Point, PolygonResult, WallSegment
 from rendering.view import ViewTransform
 
 COLOR_PIECE_ENTIERE = (222, 184, 135)
@@ -15,6 +15,12 @@ COLOR_PIECE_OUTLINE = (60, 60, 60)
 COLOR_TRANSITION_LINE = (220, 120, 40)
 COLOR_LEGEND_BACKGROUND = (255, 255, 255)
 COLOR_LEGEND_TEXT = (20, 20, 20)
+COLOR_ROW_LABEL_BACKGROUND = (255, 255, 255)
+COLOR_ROW_LABEL_TEXT = (20, 20, 20)
+COLOR_MEASUREMENT_TEXT = (20, 20, 20)
+COLOR_MEASUREMENT_BACKGROUND = (255, 255, 255)
+
+_BASE36_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 _LEGEND_MARGIN_PX = 10
 _LEGEND_LINE_HEIGHT_PX = 20
@@ -106,3 +112,45 @@ def draw_plank_piece(
         screen_points = [view.world_to_screen(Point(x, y)) for x, y in shape]
         pygame.draw.polygon(surface, color, screen_points)
         pygame.draw.polygon(surface, COLOR_PIECE_OUTLINE, screen_points, width=1)
+
+
+def row_label(index: int) -> str:
+    if index == 0:
+        return "0"
+    digits = []
+    n = index
+    while n > 0:
+        digits.append(_BASE36_ALPHABET[n % 36])
+        n //= 36
+    return "".join(reversed(digits))
+
+
+def draw_row_label(
+    surface: pygame.Surface,
+    font: pygame.font.Font,
+    label: str,
+    position_cm: Point,
+    view: ViewTransform,
+) -> None:
+    text = font.render(label, True, COLOR_ROW_LABEL_TEXT, COLOR_ROW_LABEL_BACKGROUND)
+    screen_pos = view.world_to_screen(position_cm)
+    rect = text.get_rect(center=(round(screen_pos[0]), round(screen_pos[1])))
+    surface.blit(text, rect)
+
+
+def draw_wall_measurements(
+    surface: pygame.Surface,
+    polygon: PolygonResult,
+    segments: tuple[WallSegment, ...],
+    view: ViewTransform,
+    font: pygame.font.Font,
+) -> None:
+    for index, segment in enumerate(segments):
+        start = polygon.points[index]
+        end = polygon.points[index + 1]
+        midpoint = Point((start.x + end.x) / 2, (start.y + end.y) / 2)
+        label = f"{segment.length_cm:.0f} cm"
+        text = font.render(label, True, COLOR_MEASUREMENT_TEXT, COLOR_MEASUREMENT_BACKGROUND)
+        screen_pos = view.world_to_screen(midpoint)
+        rect = text.get_rect(center=(round(screen_pos[0]), round(screen_pos[1])))
+        surface.blit(text, rect)
