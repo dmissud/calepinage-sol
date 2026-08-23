@@ -3,7 +3,6 @@ from typing import NamedTuple
 import pygame
 
 from domain.cutting_plan import CuttingPlan, PlankPiece
-from domain.directions import Direction
 from domain.layout import TransitionLine
 from domain.room import Point, PolygonResult
 from rendering.view import ViewTransform
@@ -30,7 +29,7 @@ _LEGEND_COLOR_ITEMS = (
 
 class PlacedPiece(NamedTuple):
     piece: PlankPiece
-    rect_cm: tuple[float, float, float, float]
+    shapes_cm: list[tuple[tuple[float, float], ...]]
 
 
 def piece_color(piece: PlankPiece) -> tuple[int, int, int]:
@@ -42,20 +41,11 @@ def piece_color(piece: PlankPiece) -> tuple[int, int, int]:
 
 
 def compute_placed_pieces(plan: CuttingPlan) -> list[PlacedPiece]:
-    axis_is_vertical = plan.strategy.plank_axis_direction() in (Direction.NORD, Direction.SUD)
     placed: list[PlacedPiece] = []
     for row in plan.rows:
         for segment in row.segments:
-            width_start, width_end = segment.width_interval
-            cursor = segment.interval[0]
-            for piece in segment.pieces:
-                rect_cm = (
-                    (width_start, cursor, width_end - width_start, piece.length_cm)
-                    if axis_is_vertical
-                    else (cursor, width_start, piece.length_cm, width_end - width_start)
-                )
-                placed.append(PlacedPiece(piece=piece, rect_cm=rect_cm))
-                cursor += piece.length_cm
+            for piece, shapes in zip(segment.pieces, segment.piece_shapes):
+                placed.append(PlacedPiece(piece=piece, shapes_cm=shapes))
     return placed
 
 
@@ -112,13 +102,7 @@ def draw_plank_piece(
     view: ViewTransform,
     color: tuple[int, int, int],
 ) -> None:
-    x, y, width, height = placed.rect_cm
-    corner_a = view.world_to_screen(Point(x, y))
-    corner_b = view.world_to_screen(Point(x + width, y + height))
-    left = min(corner_a[0], corner_b[0])
-    top = min(corner_a[1], corner_b[1])
-    rect = pygame.Rect(
-        left, top, abs(corner_b[0] - corner_a[0]), abs(corner_b[1] - corner_a[1])
-    )
-    pygame.draw.rect(surface, color, rect)
-    pygame.draw.rect(surface, COLOR_PIECE_OUTLINE, rect, width=1)
+    for shape in placed.shapes_cm:
+        screen_points = [view.world_to_screen(Point(x, y)) for x, y in shape]
+        pygame.draw.polygon(surface, color, screen_points)
+        pygame.draw.polygon(surface, COLOR_PIECE_OUTLINE, screen_points, width=1)

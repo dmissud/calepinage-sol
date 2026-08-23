@@ -31,17 +31,18 @@ def _plank() -> Plank:
     return Plank(90.0, 100.0, 8.0, 0.0, 0.333)
 
 
-def test_compute_placed_pieces_pose_verticalement_en_nord_sud() -> None:
+def test_compute_placed_pieces_associe_chaque_piece_a_sa_forme() -> None:
+    piece_a = PlankPiece(90.0, True, False)
+    piece_b = PlankPiece(100.0, False, False)
+    shape_a = ((-200.0, 0.0), (-100.0, 0.0), (-100.0, 90.0), (-200.0, 90.0))
+    shape_b = ((-200.0, 90.0), (-100.0, 90.0), (-100.0, 190.0), (-200.0, 190.0))
     row = Row(
         index=1,
         segments=[
             RowSegment(
                 interval=(0.0, 190.0),
-                pieces=[
-                    PlankPiece(90.0, True, False),
-                    PlankPiece(100.0, False, False),
-                ],
-                width_interval=(-200.0, -100.0),
+                pieces=[piece_a, piece_b],
+                piece_shapes=[[shape_a], [shape_b]],
             )
         ],
     )
@@ -57,20 +58,19 @@ def test_compute_placed_pieces_pose_verticalement_en_nord_sud() -> None:
     placed = compute_placed_pieces(plan)
 
     assert placed == [
-        PlacedPiece(piece=row.segments[0].pieces[0], rect_cm=(-200.0, 0.0, 100.0, 90.0)),
-        PlacedPiece(piece=row.segments[0].pieces[1], rect_cm=(-200.0, 90.0, 100.0, 100.0)),
+        PlacedPiece(piece=piece_a, shapes_cm=[shape_a]),
+        PlacedPiece(piece=piece_b, shapes_cm=[shape_b]),
     ]
 
 
-def test_compute_placed_pieces_pose_horizontalement_en_est_ouest() -> None:
+def test_compute_placed_pieces_gere_une_piece_avec_plusieurs_formes() -> None:
+    piece = PlankPiece(90.0, True, False)
+    shape_1 = ((0.0, 0.0), (30.0, 0.0), (30.0, 19.3), (0.0, 19.3))
+    shape_2 = ((60.0, 0.0), (90.0, 0.0), (90.0, 19.3), (60.0, 19.3))
     row = Row(
         index=0,
         segments=[
-            RowSegment(
-                interval=(0.0, 90.0),
-                pieces=[PlankPiece(90.0, True, False)],
-                width_interval=(-50.0, 50.0),
-            )
+            RowSegment(interval=(0.0, 90.0), pieces=[piece], piece_shapes=[[shape_1, shape_2]])
         ],
     )
     plan = CuttingPlan(
@@ -84,36 +84,7 @@ def test_compute_placed_pieces_pose_horizontalement_en_est_ouest() -> None:
 
     placed = compute_placed_pieces(plan)
 
-    assert placed == [
-        PlacedPiece(piece=row.segments[0].pieces[0], rect_cm=(0.0, -50.0, 90.0, 100.0)),
-    ]
-
-
-def test_compute_placed_pieces_reduit_l_epaisseur_de_la_derniere_rangee_decoupee() -> None:
-    row = Row(
-        index=3,
-        segments=[
-            RowSegment(
-                interval=(0.0, 90.0),
-                pieces=[PlankPiece(90.0, True, False)],
-                width_interval=(300.0, 330.0),
-            )
-        ],
-    )
-    plan = CuttingPlan(
-        zone=_zone(),
-        strategy=NordSudLayoutStrategy(),
-        plank=_plank(),
-        rows=[row],
-        full_planks_count=1,
-        waste_margin_percent=0.0,
-    )
-
-    placed = compute_placed_pieces(plan)
-
-    assert placed == [
-        PlacedPiece(piece=row.segments[0].pieces[0], rect_cm=(300.0, 0.0, 30.0, 90.0)),
-    ]
+    assert placed == [PlacedPiece(piece=piece, shapes_cm=[shape_1, shape_2])]
 
 
 def test_draw_room_dessine_le_contour() -> None:
@@ -135,9 +106,8 @@ def test_draw_room_dessine_le_contour() -> None:
 def test_draw_plank_piece_remplit_le_rectangle() -> None:
     surface = pygame.Surface((100, 100))
     surface.fill((0, 0, 0))
-    placed = PlacedPiece(
-        piece=PlankPiece(50.0, True, False), rect_cm=(0.0, 0.0, 20.0, 50.0)
-    )
+    shape = ((0.0, 0.0), (20.0, 0.0), (20.0, 50.0), (0.0, 50.0))
+    placed = PlacedPiece(piece=PlankPiece(50.0, True, False), shapes_cm=[shape])
     view = ViewTransform(scale_px_per_cm=1.0, offset_px=(0.0, 50.0))
 
     draw_plank_piece(surface, placed, view, COLOR_PIECE_ENTIERE)

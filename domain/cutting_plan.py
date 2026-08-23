@@ -25,7 +25,7 @@ class PlankPiece:
 class RowSegment:
     interval: tuple[float, float]
     pieces: list[PlankPiece]
-    width_interval: tuple[float, float]
+    piece_shapes: list[list[tuple[tuple[float, float], ...]]]
 
 
 @dataclass(frozen=True)
@@ -121,7 +121,30 @@ def _choose_leading_piece(
 
 class _SegmentGeometry(NamedTuple):
     interval: tuple[float, float]
-    width_interval: tuple[float, float]
+
+
+def _piece_polygons(
+    usable_area: BaseGeometry,
+    strategy: LayoutStrategy,
+    plank: Plank,
+    row_index: int,
+    piece_start_cm: float,
+    piece_length_cm: float,
+) -> list[tuple[tuple[float, float], ...]]:
+    minx, miny, maxx, maxy = usable_area.bounds
+    if _row_advance_is_horizontal(strategy):
+        band_start = minx + row_index * plank.width_cm
+        band_end = band_start + plank.width_cm
+        piece_box = box(band_start, piece_start_cm, band_end, piece_start_cm + piece_length_cm)
+    else:
+        band_start = miny + row_index * plank.width_cm
+        band_end = band_start + plank.width_cm
+        piece_box = box(piece_start_cm, band_start, piece_start_cm + piece_length_cm, band_end)
+
+    polygons = _as_polygons(piece_box.intersection(usable_area)) or [piece_box]
+    return [
+        tuple((x, y) for x, y in polygon.exterior.coords[:-1]) for polygon in polygons
+    ]
 
 
 def _build_row(
@@ -130,6 +153,8 @@ def _build_row(
     plank: Plank,
     previous_row_offcut_cm: float | None,
     previous_row_joints: list[float],
+    usable_area: BaseGeometry,
+    strategy: LayoutStrategy,
 ) -> Row:
     min_gap_cm = plank.min_joint_offset_fraction * plank.length_cm
     segments: list[RowSegment] = []
@@ -142,8 +167,15 @@ def _build_row(
         pieces = _fill_interval(
             end - start, plank.length_cm, leading_length, leading_is_full, leading_is_reused
         )
+        piece_shapes = []
+        cursor = start
+        for piece in pieces:
+            piece_shapes.append(
+                _piece_polygons(usable_area, strategy, plank, row_index, cursor, piece.length_cm)
+            )
+            cursor += piece.length_cm
         segments.append(
-            RowSegment(interval=geometry.interval, pieces=pieces, width_interval=geometry.width_interval)
+            RowSegment(interval=geometry.interval, pieces=pieces, piece_shapes=piece_shapes)
         )
     return Row(index=row_index, segments=segments)
 
@@ -214,13 +246,8 @@ def _row_segments_geometry(
     geometries = []
     for polygon in _as_polygons(intersection):
         bounds = polygon.bounds
-        if axis_is_x:
-            interval = (bounds[0], bounds[2])
-            width_interval = (bounds[1], bounds[3])
-        else:
-            interval = (bounds[1], bounds[3])
-            width_interval = (bounds[0], bounds[2])
-        geometries.append(_SegmentGeometry(interval=interval, width_interval=width_interval))
+        interval = (bounds[0], bounds[2]) if axis_is_x else (bounds[1], bounds[3])
+        geometries.append(_SegmentGeometry(interval=interval))
     geometries.sort(key=lambda geometry: geometry.interval)
     return geometries
 
@@ -290,7 +317,9 @@ def build_cutting_plan(
     previous_joints: list[float] = []
     for row_index in range(total_rows):
         geometries = _row_segments_geometry(row_index, usable_area, strategy, plank)
-        row = _build_row(row_index, geometries, plank, previous_offcut_cm, previous_joints)
+        row = _build_row(
+            row_index, geometries, plank, previous_offcut_cm, previous_joints, usable_area, strategy
+        )
         rows.append(row)
         previous_offcut_cm = _row_offcut_cm(row, plank)
         previous_joints = _interior_joint_positions(row)

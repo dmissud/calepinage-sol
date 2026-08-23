@@ -24,7 +24,7 @@ def _plan() -> CuttingPlan:
                     PlankPiece(90.0, True, False),
                     PlankPiece(70.0, False, False),
                 ],
-                width_interval=(0.0, 19.3),
+                piece_shapes=[[], [], []],
             )
         ],
     )

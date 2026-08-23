@@ -95,12 +95,12 @@ def _initial_view(
 
 
 def _piece_screen_rect(placed: PlacedPiece, view: ViewTransform) -> pygame.Rect:
-    x, y, width, height = placed.rect_cm
-    corner_a = view.world_to_screen(Point(x, y))
-    corner_b = view.world_to_screen(Point(x + width, y + height))
-    left = min(corner_a[0], corner_b[0])
-    top = min(corner_a[1], corner_b[1])
-    return pygame.Rect(left, top, abs(corner_b[0] - corner_a[0]), abs(corner_b[1] - corner_a[1]))
+    screen_points = [
+        view.world_to_screen(Point(x, y)) for shape in placed.shapes_cm for x, y in shape
+    ]
+    xs = [point[0] for point in screen_points]
+    ys = [point[1] for point in screen_points]
+    return pygame.Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
 
 
 def _hit_test(

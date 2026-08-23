@@ -8,6 +8,7 @@ from domain.cutting_plan import (
     RowSegment,
     _choose_leading_piece,
     _fill_interval,
+    _piece_polygons,
     _row_segments_geometry,
     _usable_area,
     build_cutting_plan,
@@ -42,6 +43,17 @@ def _lame() -> Plank:
     )
 
 
+def _row_x_bounds(row: Row) -> tuple[float, float]:
+    xs = [
+        point[0]
+        for segment in row.segments
+        for shapes in segment.piece_shapes
+        for shape in shapes
+        for point in shape
+    ]
+    return (min(xs), max(xs))
+
+
 def test_plank_piece_expose_ses_attributs() -> None:
     piece = PlankPiece(length_cm=129.1, is_full=True, is_offcut_reused=False)
 
@@ -52,15 +64,16 @@ def test_plank_piece_expose_ses_attributs() -> None:
 
 def test_row_segment_expose_son_intervalle_et_ses_pieces() -> None:
     piece = PlankPiece(length_cm=100.0, is_full=False, is_offcut_reused=False)
-    segment = RowSegment(interval=(0.0, 100.0), pieces=[piece], width_interval=(0.0, 19.3))
+    shape = ((0.0, 0.0), (100.0, 0.0), (100.0, 19.3), (0.0, 19.3))
+    segment = RowSegment(interval=(0.0, 100.0), pieces=[piece], piece_shapes=[[shape]])
 
     assert segment.interval == (0.0, 100.0)
     assert segment.pieces == [piece]
-    assert segment.width_interval == (0.0, 19.3)
+    assert segment.piece_shapes == [[shape]]
 
 
 def test_row_expose_son_index_et_ses_segments() -> None:
-    segment = RowSegment(interval=(0.0, 100.0), pieces=[], width_interval=(0.0, 19.3))
+    segment = RowSegment(interval=(0.0, 100.0), pieces=[], piece_shapes=[])
     row = Row(index=0, segments=[segment])
 
     assert row.index == 0
@@ -322,23 +335,39 @@ def test_row_segments_geometry_avec_obstacle_traversant_donne_deux_segments() ->
     )
 
     assert [g.interval for g in geometries] == [(-300.0, -150.0), (-100.0, 0.0)]
-    assert [g.width_interval for g in geometries] == [(-200.0, -100.0), (-200.0, -100.0)]
 
 
-def test_row_segments_geometry_retrecit_la_largeur_quand_le_bord_de_la_zone_coupe_la_bande() -> None:
+def test_piece_polygons_retrecit_la_forme_quand_un_obstacle_reduit_la_place() -> None:
     zone = _piece_carree()
     plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
     obstacle = Obstacle(origin_cm=Point(-200.0, -300.0), width_cm=50.0, depth_cm=300.0)
     usable = _usable_area(zone, plank, obstacles=(obstacle,))
     strategy = NordSudLayoutStrategy()
 
-    geometries = _row_segments_geometry(
-        row_index=1, usable_area=usable, strategy=strategy, plank=plank
+    polygons = _piece_polygons(
+        usable, strategy, plank, row_index=1, piece_start_cm=-300.0, piece_length_cm=300.0
     )
 
-    assert len(geometries) == 1
-    assert geometries[0].interval == (-300.0, 0.0)
-    assert geometries[0].width_interval == (-150.0, -100.0)
+    assert len(polygons) == 1
+    xs = [point[0] for point in polygons[0]]
+    assert min(xs) == pytest.approx(-150.0)
+    assert max(xs) == pytest.approx(-100.0)
+
+
+def test_piece_polygons_ne_deborde_pas_de_la_derniere_rangee() -> None:
+    zone = _piece_carree(300.0)
+    plank = Plank(90.0, 90.0, 8.0, 0.0, 0.333)
+    usable = _usable_area(zone, plank, obstacles=())
+    strategy = NordSudLayoutStrategy()
+
+    polygons = _piece_polygons(
+        usable, strategy, plank, row_index=3, piece_start_cm=-300.0, piece_length_cm=90.0
+    )
+
+    assert len(polygons) == 1
+    xs = [point[0] for point in polygons[0]]
+    assert min(xs) == pytest.approx(-30.0)
+    assert max(xs) == pytest.approx(0.0)
 
 
 def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
@@ -354,7 +383,7 @@ def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
         (-300.0, 0.0),
         (-300.0, 0.0),
     ]
-    assert [segment.width_interval for row in plan.rows for segment in row.segments] == [
+    assert [_row_x_bounds(row) for row in plan.rows] == [
         (-300.0, -200.0),
         (-200.0, -100.0),
         (-100.0, 0.0),
@@ -391,11 +420,7 @@ def test_build_cutting_plan_decoupe_la_derniere_rangee_qui_ne_tient_pas_entierem
     plan = build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
 
     assert len(plan.rows) == 4
-    widths = [
-        segment.width_interval[1] - segment.width_interval[0]
-        for row in plan.rows
-        for segment in row.segments
-    ]
+    widths = [_row_x_bounds(row)[1] - _row_x_bounds(row)[0] for row in plan.rows]
     assert widths == [90.0, 90.0, 90.0, 30.0]
 
 
@@ -415,7 +440,7 @@ def test_validate_joint_offsets_signale_un_joint_trop_proche() -> None:
             RowSegment(
                 interval=(0.0, 180.0),
                 pieces=[PlankPiece(90.0, True, False), PlankPiece(90.0, True, False)],
-                width_interval=(0.0, 100.0),
+                piece_shapes=[[], []],
             )
         ],
     )
@@ -425,7 +450,7 @@ def test_validate_joint_offsets_signale_un_joint_trop_proche() -> None:
             RowSegment(
                 interval=(0.0, 180.0),
                 pieces=[PlankPiece(100.0, False, False), PlankPiece(80.0, False, False)],
-                width_interval=(100.0, 200.0),
+                piece_shapes=[[], []],
             )
         ],
     )
