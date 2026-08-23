@@ -175,6 +175,11 @@ def _total_rows(usable_area: BaseGeometry, strategy: LayoutStrategy, plank: Plan
     return math.ceil(extent / plank.width_cm)
 
 
+def _row_axis_origin_cm(usable_area: BaseGeometry, strategy: LayoutStrategy) -> float:
+    minx, miny, maxx, maxy = usable_area.bounds
+    return minx if _row_advance_is_horizontal(strategy) else miny
+
+
 @dataclass(frozen=True)
 class JointConflict:
     row_index: int
@@ -190,6 +195,7 @@ class CuttingPlan:
     rows: list[Row]
     full_planks_count: int
     waste_margin_percent: float
+    row_axis_origin_cm: float
 
     def validate_joint_offsets(self) -> list[JointConflict]:
         min_gap_cm = self.plank.min_joint_offset_fraction * self.plank.length_cm
@@ -258,4 +264,5 @@ def build_cutting_plan(
         rows=rows,
         full_planks_count=full_planks_count,
         waste_margin_percent=waste_margin_percent,
+        row_axis_origin_cm=_row_axis_origin_cm(usable_area, strategy),
     )

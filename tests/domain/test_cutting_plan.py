@@ -244,6 +244,7 @@ def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
 
     plan = build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
 
+    assert plan.row_axis_origin_cm == -300.0
     assert len(plan.rows) == 3
     assert [segment.interval for row in plan.rows for segment in row.segments] == [
         (-300.0, 0.0),
@@ -309,6 +310,7 @@ def test_validate_joint_offsets_signale_un_joint_trop_proche() -> None:
         rows=[row_a, row_b],
         full_planks_count=2,
         waste_margin_percent=0.0,
+        row_axis_origin_cm=0.0,
     )
 
     conflicts = plan.validate_joint_offsets()
