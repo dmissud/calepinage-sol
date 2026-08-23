@@ -16,6 +16,7 @@ from rendering.draw import (
     draw_row_label,
     draw_transition_line,
     draw_wall_measurements,
+    piece_dimensions_cm,
     row_label,
 )
 from rendering.view import ViewTransform
@@ -117,6 +118,37 @@ def test_draw_plank_piece_remplit_le_rectangle() -> None:
 
     pixel = surface.get_at((10, 25))
     assert (pixel.r, pixel.g, pixel.b) == COLOR_PIECE_ENTIERE
+
+
+def test_piece_dimensions_cm_lame_verticale_nord_sud() -> None:
+    shape = ((0.0, 0.0), (19.3, 0.0), (19.3, 129.1), (0.0, 129.1))
+    placed = PlacedPiece(piece=PlankPiece(129.1, True, False), shapes_cm=[shape])
+
+    length, width = piece_dimensions_cm(placed)
+
+    assert length == pytest.approx(129.1)
+    assert width == pytest.approx(19.3)
+
+
+def test_piece_dimensions_cm_lame_horizontale_est_ouest() -> None:
+    shape = ((0.0, 0.0), (129.1, 0.0), (129.1, 19.3), (0.0, 19.3))
+    placed = PlacedPiece(piece=PlankPiece(129.1, True, False), shapes_cm=[shape])
+
+    length, width = piece_dimensions_cm(placed)
+
+    assert length == pytest.approx(129.1)
+    assert width == pytest.approx(19.3)
+
+
+def test_piece_dimensions_cm_utilise_toutes_les_formes_d_une_piece_coupee_en_deux() -> None:
+    shape_a = ((0.0, 0.0), (30.0, 0.0), (30.0, 19.3), (0.0, 19.3))
+    shape_b = ((60.0, 0.0), (90.0, 0.0), (90.0, 19.3), (60.0, 19.3))
+    placed = PlacedPiece(piece=PlankPiece(90.0, True, False), shapes_cm=[shape_a, shape_b])
+
+    length, width = piece_dimensions_cm(placed)
+
+    assert length == pytest.approx(90.0)
+    assert width == pytest.approx(19.3)
 
 
 def test_draw_transition_line_relie_les_deux_points() -> None:

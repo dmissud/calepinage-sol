@@ -42,6 +42,16 @@ class PlacedPiece(NamedTuple):
     shapes_cm: list[tuple[tuple[float, float], ...]]
 
 
+def piece_dimensions_cm(placed: PlacedPiece) -> tuple[float, float]:
+    xs = [x for shape in placed.shapes_cm for x, y in shape]
+    ys = [y for shape in placed.shapes_cm for x, y in shape]
+    span_x = max(xs) - min(xs)
+    span_y = max(ys) - min(ys)
+    length_cm = placed.piece.length_cm
+    width_cm = span_y if abs(span_x - length_cm) < abs(span_y - length_cm) else span_x
+    return length_cm, width_cm
+
+
 def piece_color(piece: PlankPiece) -> tuple[int, int, int]:
     if piece.is_offcut_reused:
         return COLOR_PIECE_CHUTE_REUTILISEE

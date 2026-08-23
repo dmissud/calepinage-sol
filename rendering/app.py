@@ -25,6 +25,7 @@ from rendering.draw import (
     draw_transition_line,
     draw_wall_measurements,
     piece_color,
+    piece_dimensions_cm,
     row_label,
 )
 from rendering.view import ViewTransform
@@ -224,7 +225,8 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
         mouse_pos = pygame.mouse.get_pos()
         hovered = _hit_test(all_placed_pieces, view, mouse_pos)
         if hovered is not None:
-            label = f"{hovered.piece.length_cm:.1f} cm"
+            length_cm, width_cm = piece_dimensions_cm(hovered)
+            label = f"{length_cm:.1f} x {width_cm:.1f} cm"
             text = font.render(label, True, (0, 0, 0), (255, 255, 255))
             screen.blit(text, (mouse_pos[0] + 12, mouse_pos[1] + 12))
 
