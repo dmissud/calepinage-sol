@@ -51,13 +51,13 @@ _DISPLAY_MODES: list[DisplayMode] = [
     DisplayMode("1 : Nord-Sud pour tout", True, NordSudLayoutStrategy(), NordSudLayoutStrategy()),
     DisplayMode("2 : Est-Ouest pour tout", True, EstOuestLayoutStrategy(), EstOuestLayoutStrategy()),
     DisplayMode(
-        "4 : Nord-Sud pièce principale, Est-Ouest petite pièce",
+        "3 : Nord-Sud pièce principale, Est-Ouest petite pièce",
         True,
         NordSudLayoutStrategy(),
         EstOuestLayoutStrategy(),
     ),
     DisplayMode(
-        "5 : Est-Ouest pièce principale, Nord-Sud petite pièce",
+        "4 : Est-Ouest pièce principale, Nord-Sud petite pièce",
         True,
         EstOuestLayoutStrategy(),
         NordSudLayoutStrategy(),
