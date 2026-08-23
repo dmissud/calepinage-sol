@@ -26,6 +26,7 @@ def _plan() -> CuttingPlan:
                 ],
             )
         ],
+        actual_width_cm=19.3,
     )
     return CuttingPlan(
         zone=zone,

@@ -43,6 +43,7 @@ def test_compute_placed_pieces_pose_verticalement_en_nord_sud() -> None:
                 ],
             )
         ],
+        actual_width_cm=100.0,
     )
     plan = CuttingPlan(
         zone=_zone(),
@@ -68,6 +69,7 @@ def test_compute_placed_pieces_pose_horizontalement_en_est_ouest() -> None:
         segments=[
             RowSegment(interval=(0.0, 90.0), pieces=[PlankPiece(90.0, True, False)])
         ],
+        actual_width_cm=100.0,
     )
     plan = CuttingPlan(
         zone=_zone(),
@@ -83,6 +85,31 @@ def test_compute_placed_pieces_pose_horizontalement_en_est_ouest() -> None:
 
     assert placed == [
         PlacedPiece(piece=row.segments[0].pieces[0], rect_cm=(0.0, -50.0, 90.0, 100.0)),
+    ]
+
+
+def test_compute_placed_pieces_reduit_l_epaisseur_de_la_derniere_rangee_decoupee() -> None:
+    row = Row(
+        index=3,
+        segments=[
+            RowSegment(interval=(0.0, 90.0), pieces=[PlankPiece(90.0, True, False)])
+        ],
+        actual_width_cm=30.0,
+    )
+    plan = CuttingPlan(
+        zone=_zone(),
+        strategy=NordSudLayoutStrategy(),
+        plank=_plank(),
+        rows=[row],
+        full_planks_count=1,
+        waste_margin_percent=0.0,
+        row_axis_origin_cm=0.0,
+    )
+
+    placed = compute_placed_pieces(plan)
+
+    assert placed == [
+        PlacedPiece(piece=row.segments[0].pieces[0], rect_cm=(300.0, 0.0, 30.0, 90.0)),
     ]
 
 

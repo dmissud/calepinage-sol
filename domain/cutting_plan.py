@@ -30,6 +30,7 @@ class RowSegment:
 class Row:
     index: int
     segments: list[RowSegment]
+    actual_width_cm: float
 
 
 def _fill_interval(
@@ -82,6 +83,7 @@ def _build_row(
     intervals: list[tuple[float, float]],
     plank: Plank,
     previous_row_offcut_cm: float | None,
+    actual_width_cm: float,
 ) -> Row:
     segments: list[RowSegment] = []
     for segment_index, (start, end) in enumerate(intervals):
@@ -95,7 +97,7 @@ def _build_row(
             end - start, plank.length_cm, leading_length, leading_is_full, leading_is_reused
         )
         segments.append(RowSegment(interval=(start, end), pieces=pieces))
-    return Row(index=row_index, segments=segments)
+    return Row(index=row_index, segments=segments, actual_width_cm=actual_width_cm)
 
 
 def _row_offcut_cm(row: Row, plank: Plank) -> float | None:
@@ -180,6 +182,16 @@ def _row_axis_origin_cm(usable_area: BaseGeometry, strategy: LayoutStrategy) -> 
     return minx if _row_advance_is_horizontal(strategy) else miny
 
 
+def _row_actual_width_cm(
+    row_index: int, usable_area: BaseGeometry, strategy: LayoutStrategy, plank: Plank
+) -> float:
+    minx, miny, maxx, maxy = usable_area.bounds
+    axis_min, axis_max = (minx, maxx) if _row_advance_is_horizontal(strategy) else (miny, maxy)
+    band_start = axis_min + row_index * plank.width_cm
+    band_end = min(band_start + plank.width_cm, axis_max)
+    return max(0.0, band_end - band_start)
+
+
 @dataclass(frozen=True)
 class JointConflict:
     row_index: int
@@ -239,7 +251,8 @@ def build_cutting_plan(
     previous_offcut_cm: float | None = None
     for row_index in range(total_rows):
         intervals = _row_intervals(row_index, usable_area, strategy, plank)
-        row = _build_row(row_index, intervals, plank, previous_offcut_cm)
+        actual_width_cm = _row_actual_width_cm(row_index, usable_area, strategy, plank)
+        row = _build_row(row_index, intervals, plank, previous_offcut_cm, actual_width_cm)
         rows.append(row)
         previous_offcut_cm = _row_offcut_cm(row, plank)
 

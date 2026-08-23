@@ -46,7 +46,7 @@ def compute_placed_pieces(plan: CuttingPlan) -> list[PlacedPiece]:
     placed: list[PlacedPiece] = []
     for row in plan.rows:
         band_start = plan.row_axis_origin_cm + row.index * plan.plank.width_cm
-        band_width = plan.plank.width_cm
+        band_width = row.actual_width_cm
         for segment in row.segments:
             cursor = segment.interval[0]
             for piece in segment.pieces:

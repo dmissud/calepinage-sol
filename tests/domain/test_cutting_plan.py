@@ -60,10 +60,11 @@ def test_row_segment_expose_son_intervalle_et_ses_pieces() -> None:
 
 def test_row_expose_son_index_et_ses_segments() -> None:
     segment = RowSegment(interval=(0.0, 100.0), pieces=[])
-    row = Row(index=0, segments=[segment])
+    row = Row(index=0, segments=[segment], actual_width_cm=19.3)
 
     assert row.index == 0
     assert row.segments == [segment]
+    assert row.actual_width_cm == 19.3
 
 
 def test_fill_interval_multiple_de_la_longueur_de_lame_ne_produit_que_des_lames_entieres() -> None:
@@ -273,6 +274,18 @@ def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
     ]
     assert plan.full_planks_count == 8
     assert plan.waste_margin_percent == pytest.approx(10.0)
+    assert [row.actual_width_cm for row in plan.rows] == [100.0, 100.0, 100.0]
+
+
+def test_build_cutting_plan_decoupe_la_derniere_rangee_qui_ne_tient_pas_entierement() -> None:
+    zone = _piece_carree(300.0)
+    plank = Plank(90.0, 90.0, 8.0, 0.0, 0.333)
+    strategy = NordSudLayoutStrategy()
+
+    plan = build_cutting_plan(zone=zone, strategy=strategy, plank=plank)
+
+    assert len(plan.rows) == 4
+    assert [row.actual_width_cm for row in plan.rows] == [90.0, 90.0, 90.0, 30.0]
 
 
 def test_validate_joint_offsets_ne_signale_rien_sur_le_motif_en_quinconce() -> None:
@@ -293,6 +306,7 @@ def test_validate_joint_offsets_signale_un_joint_trop_proche() -> None:
                 pieces=[PlankPiece(90.0, True, False), PlankPiece(90.0, True, False)],
             )
         ],
+        actual_width_cm=100.0,
     )
     row_b = Row(
         index=1,
@@ -302,6 +316,7 @@ def test_validate_joint_offsets_signale_un_joint_trop_proche() -> None:
                 pieces=[PlankPiece(100.0, False, False), PlankPiece(80.0, False, False)],
             )
         ],
+        actual_width_cm=100.0,
     )
     plan = CuttingPlan(
         zone=_piece_carree(),
