@@ -161,14 +161,14 @@ class _SegmentGeometry(NamedTuple):
 class RowLayout(NamedTuple):
     total_rows: int
     remainder_cm: float
-    merge_last_two: bool
+    split_ends: bool
 
 
 def _row_layout(extent_cm: float, plank_width_cm: float) -> RowLayout:
     total_rows = math.ceil(extent_cm / plank_width_cm)
     remainder_cm = extent_cm - (total_rows - 1) * plank_width_cm
-    merge_last_two = total_rows > 1 and 0 < remainder_cm < _MIN_ROW_WIDTH_CM
-    return RowLayout(total_rows, remainder_cm, merge_last_two)
+    split_ends = total_rows > 1 and 0 < remainder_cm < _MIN_ROW_WIDTH_CM
+    return RowLayout(total_rows, remainder_cm, split_ends)
 
 
 def _row_axis_origin_and_sign(
@@ -192,12 +192,20 @@ def _row_band_bounds_cm(
     plank_width_cm: float,
     layout: RowLayout,
 ) -> tuple[float, float]:
-    if layout.merge_last_two and row_index >= layout.total_rows - 2:
+    if layout.split_ends:
+        # deux rangées trop fines côte à côte seraient impossibles à
+        # assembler : le manque est réparti sur la première et la dernière
+        # rangée, séparées par des rangées de largeur pleine.
         adjusted_width = (plank_width_cm + layout.remainder_cm) / 2
-        offset = (layout.total_rows - 2) * plank_width_cm + (
-            row_index - (layout.total_rows - 2)
-        ) * adjusted_width
-        width = adjusted_width
+        if row_index == 0:
+            offset = 0.0
+            width = adjusted_width
+        elif row_index == layout.total_rows - 1:
+            offset = adjusted_width + (layout.total_rows - 2) * plank_width_cm
+            width = adjusted_width
+        else:
+            offset = adjusted_width + (row_index - 1) * plank_width_cm
+            width = plank_width_cm
     else:
         offset = row_index * plank_width_cm
         width = layout.remainder_cm if row_index == layout.total_rows - 1 else plank_width_cm

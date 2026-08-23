@@ -485,36 +485,39 @@ def test_piece_polygons_ne_deborde_pas_de_la_derniere_rangee() -> None:
     assert max(xs) == pytest.approx(0.0)
 
 
-def test_row_layout_sans_reste_ne_fusionne_rien() -> None:
+def test_row_layout_sans_reste_ne_divise_rien() -> None:
     layout = _row_layout(extent_cm=300.0, plank_width_cm=100.0)
 
     assert layout.total_rows == 3
     assert layout.remainder_cm == 100.0
-    assert layout.merge_last_two is False
+    assert layout.split_ends is False
 
 
-def test_row_layout_avec_un_reste_suffisant_ne_fusionne_rien() -> None:
+def test_row_layout_avec_un_reste_suffisant_ne_divise_rien() -> None:
     layout = _row_layout(extent_cm=300.0, plank_width_cm=90.0)
 
     assert layout.total_rows == 4
     assert layout.remainder_cm == 30.0
-    assert layout.merge_last_two is False
+    assert layout.split_ends is False
 
 
-def test_row_layout_fusionne_les_deux_dernieres_rangees_si_le_reste_est_trop_fin() -> None:
+def test_row_layout_divise_premiere_et_derniere_rangee_si_le_reste_est_trop_fin() -> None:
     layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
 
     assert layout.total_rows == 4
     assert layout.remainder_cm == pytest.approx(2.0)
-    assert layout.merge_last_two is True
+    assert layout.split_ends is True
 
 
-def test_row_band_bounds_repartit_la_largeur_sur_les_deux_dernieres_rangees() -> None:
+def test_row_band_bounds_repartit_la_largeur_sur_la_premiere_et_la_derniere_rangee() -> None:
+    # deux rangées trop fines côte à côte seraient impossibles à assembler ;
+    # on répartit le manque sur la première et la dernière rangée, séparées
+    # par des rangées de largeur pleine.
     layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
 
     bounds = [_row_band_bounds_cm(i, 0.0, 1.0, 90.0, layout) for i in range(layout.total_rows)]
 
-    assert bounds == [(0.0, 90.0), (90.0, 180.0), (180.0, 226.0), (226.0, 272.0)]
+    assert bounds == [(0.0, 46.0), (46.0, 136.0), (136.0, 226.0), (226.0, 272.0)]
     widths = [end - start for start, end in bounds]
     assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
 
@@ -524,7 +527,7 @@ def test_row_band_bounds_avec_un_signe_negatif_part_de_l_origine_et_descend() ->
 
     bounds = [_row_band_bounds_cm(i, 272.0, -1.0, 90.0, layout) for i in range(layout.total_rows)]
 
-    assert bounds == [(182.0, 272.0), (92.0, 182.0), (46.0, 92.0), (0.0, 46.0)]
+    assert bounds == [(226.0, 272.0), (136.0, 226.0), (46.0, 136.0), (0.0, 46.0)]
 
 
 def test_row_axis_origin_and_sign_nord_sud_part_de_l_ouest() -> None:
@@ -646,7 +649,7 @@ def test_build_cutting_plan_decoupe_la_derniere_rangee_qui_ne_tient_pas_entierem
     assert widths == [90.0, 90.0, 90.0, 30.0]
 
 
-def test_build_cutting_plan_repartit_la_largeur_quand_la_derniere_rangee_serait_trop_fine() -> None:
+def test_build_cutting_plan_repartit_la_largeur_sur_la_premiere_et_la_derniere_rangee() -> None:
     zone = _piece_carree(272.0)
     plank = Plank(90.0, 90.0, 8.0, 0.0, 0.333)
     strategy = NordSudLayoutStrategy()
@@ -655,7 +658,7 @@ def test_build_cutting_plan_repartit_la_largeur_quand_la_derniere_rangee_serait_
 
     assert len(plan.rows) == 4
     widths = [_row_x_bounds(row)[1] - _row_x_bounds(row)[0] for row in plan.rows]
-    assert widths == pytest.approx([90.0, 90.0, 46.0, 46.0])
+    assert widths == pytest.approx([46.0, 90.0, 90.0, 46.0])
     assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
 
 

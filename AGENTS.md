@@ -92,9 +92,13 @@ calepinage dans `rendering/`.
   - **Règles physiques dures** (non négociables, appliquées
     inconditionnellement) :
     - largeur minimale de rangée : `_MIN_ROW_WIDTH_CM = 8.0` — si le
-      reste d'une division en rangées est < 8cm, les deux dernières
-      rangées sont fusionnées et partagées équitablement
-      (`_row_layout`, `merge_last_two`).
+      reste d'une division en rangées est < 8cm, le manque est réparti
+      sur la **première et la dernière rangée** (`_row_layout`,
+      `split_ends`), pas sur les deux dernières rangées adjacentes :
+      deux rangées trop fines côte à côte seraient impossibles à
+      assembler (rives trop étroites l'une contre l'autre), donc elles
+      sont volontairement séparées par les rangées de largeur pleine
+      entre les deux.
     - longueur minimale de pièce coupée : `plank.min_joint_offset_fraction`
       × longueur de lame — une pièce de fin de rangée trop courte est
       fusionnée avec la précédente et le total reparti en deux
