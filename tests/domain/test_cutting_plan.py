@@ -438,6 +438,36 @@ def test_usable_area_retire_les_obstacles_internes() -> None:
     assert usable.area == pytest.approx(300.0 * 300.0 - 100.0 * 50.0)
 
 
+def test_usable_area_ajoute_un_pont_a_la_porte() -> None:
+    # le seuil de porte doit être couvert par une lame : la zone qui porte
+    # le segment de porte "avale" une bande de door_thickness_cm à travers
+    # le mur, vers l'extérieur.
+    zone = Zone(
+        label="piece",
+        start_direction=Direction.EST,
+        segments=(
+            WallSegment(label="nord", turn=Turn.DROITE, length_cm=300.0),
+            WallSegment(label="est", turn=Turn.DROITE, length_cm=300.0),
+            WallSegment(
+                label="porte",
+                turn=Turn.DROITE,
+                length_cm=300.0,
+                is_door=True,
+                door_thickness_cm=5.0,
+            ),
+            WallSegment(label="ouest", turn=Turn.DROITE, length_cm=300.0),
+        ),
+        anchor=DoorAnchor(wall_label="nord", centered_on_opening=True),
+    )
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+
+    usable = _usable_area(zone, plank, obstacles=())
+
+    minx, miny, maxx, maxy = usable.bounds
+    assert minx == pytest.approx(-305.0)
+    assert (miny, maxx, maxy) == (-300.0, 0.0, 0.0)
+
+
 def test_row_segments_geometry_avec_obstacle_traversant_donne_deux_segments() -> None:
     zone = _piece_carree()
     plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
@@ -660,6 +690,27 @@ def test_build_cutting_plan_repartit_la_largeur_sur_la_premiere_et_la_derniere_r
     widths = [_row_x_bounds(row)[1] - _row_x_bounds(row)[0] for row in plan.rows]
     assert widths == pytest.approx([46.0, 90.0, 90.0, 46.0])
     assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
+
+
+def test_build_cutting_plan_avec_origine_partagee_aligne_les_rangees() -> None:
+    # deux zones connectées par une porte, avec la même stratégie, doivent
+    # partager la même grille de rangées pour rester en continuité visuelle.
+    zone = _piece_carree(300.0)
+    plank = Plank(length_cm=90.0, width_cm=100.0, thickness_mm=8.0, min_edge_gap_mm=0.0, min_joint_offset_fraction=0.333)
+    strategy = EstOuestLayoutStrategy()
+
+    plan = build_cutting_plan(zone=zone, strategy=strategy, plank=plank, axis_origin_override=30.0)
+
+    assert len(plan.rows) == 4
+    first_row_ys = [
+        point[1]
+        for segment in plan.rows[0].segments
+        for shapes in segment.piece_shapes
+        for shape in shapes
+        for point in shape
+    ]
+    assert max(first_row_ys) == pytest.approx(0.0)
+    assert min(first_row_ys) == pytest.approx(-70.0)
 
 
 def test_build_cutting_plan_fusionne_la_derniere_piece_trop_courte() -> None:

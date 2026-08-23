@@ -24,6 +24,7 @@ def room_from_dict(data: dict[str, Any]) -> Room:
                 turn=Turn[segment["turn"]],
                 length_cm=float(segment["length_cm"]),
                 is_door=bool(segment.get("is_door", False)),
+                door_thickness_cm=float(segment.get("door_thickness_cm", 0.0)),
             )
             for segment in data["segments"]
         ),
@@ -47,6 +48,7 @@ def zones_from_dict(data: dict[str, Any], room: Room) -> tuple[Zone, ...]:
                 depth_cm=float(zone_data["depth_cm"]),
                 direction=AnnexDirection[zone_data["direction_depuis_porte"]],
                 parent_room=room,
+                door_thickness_cm=room.find_wall(attache["mur"]).door_thickness_cm,
             )
         )
     return tuple(zones)

@@ -5,7 +5,7 @@ import pygame
 
 from domain.cutting_plan import CuttingPlan, PlankPiece
 from domain.layout import TransitionLine
-from domain.room import Point, PolygonResult, WallSegment
+from domain.room import Point, PolygonResult, WallSegment, polygon_signed_area
 from rendering.view import ViewTransform
 
 COLOR_PIECE_ENTIERE = (222, 184, 135)
@@ -158,13 +158,6 @@ def draw_row_label(
     surface.blit(text, rect)
 
 
-def _polygon_signed_area(points: tuple[Point, ...]) -> float:
-    total = 0.0
-    for i in range(len(points) - 1):
-        total += points[i].x * points[i + 1].y - points[i + 1].x * points[i].y
-    return total / 2.0
-
-
 def draw_wall_measurements(
     surface: pygame.Surface,
     polygon: PolygonResult,
@@ -176,7 +169,7 @@ def draw_wall_measurements(
     # polygon (negative signed area) and 90° counter-clockwise otherwise —
     # different zones (e.g. an annex built by Zone.rectangular_annex) aren't
     # guaranteed to share the main room's winding.
-    orientation_sign = -1.0 if _polygon_signed_area(polygon.points) > 0 else 1.0
+    orientation_sign = -1.0 if polygon_signed_area(polygon.points) > 0 else 1.0
 
     for index, segment in enumerate(segments):
         start = polygon.points[index]

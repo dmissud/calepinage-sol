@@ -127,6 +127,30 @@ calepinage dans `rendering/`.
     rangées, construit chaque `Row`, agrège `full_planks_count` et
     `waste_margin_percent`.
 
+- **Seuil de porte** — un `WallSegment` avec `is_door=True` peut porter
+  `door_thickness_cm` (ex. 7cm, épaisseur du dormant/seuil). Ce seuil doit
+  toujours être couvert par une lame :
+  - `_usable_area` "ponte" la zone qui porte le segment de porte à travers
+    le mur, vers l'extérieur, sur `door_thickness_cm` (`_door_bridge`) — le
+    seuil appartient donc à la zone qui déclare le segment (en pratique la
+    pièce principale, car les segments auto-générés d'une annexe
+    n'ont jamais `is_door=True`).
+  - `Zone.rectangular_annex(..., door_thickness_cm=...)` recule d'autant le
+    point de départ de l'annexe, pour qu'elle démarre exactement là où le
+    pont de la pièce principale s'arrête (pas de recouvrement, pas de trou).
+  - `loader.zones_from_dict` lit `door_thickness_cm` sur le mur d'ancrage
+    (`room.find_wall(...)`) et le transmet à `rectangular_annex`.
+  - Uniquement quand les deux zones utilisent la **même**
+    `EstOuestLayoutStrategy` (mode 2), les rangées doivent en plus rester
+    en continuité visuelle à travers la porte (même bande de hauteur des
+    deux côtés) : `build_cutting_plan(..., axis_origin_override=...)`
+    permet de forcer l'origine de bande de l'annexe sur celle, déjà
+    calculée, de la pièce principale (`row_axis_origin_cm`) — câblé dans
+    `rendering/app.py:build_plans()`. Ce n'est **pas** nécessaire pour
+    `NordSudLayoutStrategy` (le mur partagé est parallèle à l'axe des
+    rangées de ce côté-là, elles s'alignent déjà naturellement), ni quand
+    les deux zones ont des stratégies différentes (modes 4/5).
+
 - **`csv_export.py`** — `export_csv(plan)` sérialise un `CuttingPlan`
   en CSV (une ligne par pièce posée).
 

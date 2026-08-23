@@ -28,6 +28,7 @@ class WallSegment:
     turn: Turn
     length_cm: float
     is_door: bool = False
+    door_thickness_cm: float = 0.0
 
 
 class RoomDoesNotCloseError(Exception):
@@ -39,6 +40,13 @@ class PolygonResult:
     points: tuple[Point, ...]
     closure_gap_cm: float
     is_closed: bool
+
+
+def polygon_signed_area(points: tuple[Point, ...]) -> float:
+    total = 0.0
+    for i in range(len(points) - 1):
+        total += points[i].x * points[i + 1].y - points[i + 1].x * points[i].y
+    return total / 2.0
 
 
 def _walk_polygon(
@@ -130,6 +138,7 @@ class Zone:
         depth_cm: float,
         direction: AnnexDirection,
         parent_room: Room,
+        door_thickness_cm: float = 0.0,
     ) -> "Zone":
         parent_polygon = parent_room.polygon()
         wall_index = next(
@@ -151,12 +160,15 @@ class Zone:
             else Turn.DROITE
         )
 
+        extension_direction = wall_direction.turn(turn_towards_extension)
+        extension_unit = _DIRECTION_VECTORS[extension_direction]
+
         midpoint = Point(
             (wall_start.x + wall_end.x) / 2, (wall_start.y + wall_end.y) / 2
         )
         origin = Point(
-            midpoint.x - wall_unit.x * (width_cm / 2),
-            midpoint.y - wall_unit.y * (width_cm / 2),
+            midpoint.x - wall_unit.x * (width_cm / 2) + extension_unit.x * door_thickness_cm,
+            midpoint.y - wall_unit.y * (width_cm / 2) + extension_unit.y * door_thickness_cm,
         )
         segments = (
             WallSegment(label="annexe-1", turn=Turn.AUCUN, length_cm=width_cm),

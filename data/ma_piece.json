@@ -11,7 +11,7 @@
     "segments": [
       { "label": "Mur1", "turn": "AUCUN", "length_cm": 316 },
       { "label": "Mur2", "turn": "DROITE", "length_cm": 484 },
-      { "label": "Porte", "turn": "AUCUN", "length_cm": 79, "is_door": true },
+      { "label": "Porte", "turn": "AUCUN", "length_cm": 79, "is_door": true, "door_thickness_cm": 7 },
       { "label": "Mur3", "turn": "AUCUN", "length_cm": 22 },
       { "label": "Bosse-sortie", "turn": "DROITE", "length_cm": 30 },
       { "label": "Bosse-longe", "turn": "GAUCHE", "length_cm": 8 },

@@ -9,8 +9,21 @@ from domain.room import (
     RoomDoesNotCloseError,
     WallSegment,
     Zone,
+    polygon_signed_area,
 )
 from domain.directions import Direction, Turn
+
+
+def test_polygon_signed_area_positive_pour_un_contour_antihoraire() -> None:
+    points = (Point(0.0, 0.0), Point(10.0, 0.0), Point(10.0, 10.0), Point(0.0, 10.0), Point(0.0, 0.0))
+
+    assert polygon_signed_area(points) > 0
+
+
+def test_polygon_signed_area_negative_pour_un_contour_horaire() -> None:
+    points = (Point(0.0, 0.0), Point(0.0, 10.0), Point(10.0, 10.0), Point(10.0, 0.0), Point(0.0, 0.0))
+
+    assert polygon_signed_area(points) < 0
 
 
 def test_wall_segment_expose_ses_attributs() -> None:
@@ -20,6 +33,15 @@ def test_wall_segment_expose_ses_attributs() -> None:
     assert segment.turn == Turn.DROITE
     assert segment.length_cm == 300.0
     assert segment.is_door is False
+    assert segment.door_thickness_cm == 0.0
+
+
+def test_wall_segment_porte_expose_son_epaisseur() -> None:
+    segment = WallSegment(
+        label="porte", turn=Turn.AUCUN, length_cm=79.0, is_door=True, door_thickness_cm=7.0
+    )
+
+    assert segment.door_thickness_cm == 7.0
 
 
 def _carre_ferme() -> Room:
@@ -164,4 +186,32 @@ def test_rectangular_annex_construit_un_rectangle_accole_a_l_exterieur() -> None
         Point(-350.0, -100.0),
         Point(-350.0, -200.0),
         Point(-300.0, -200.0),
+    )
+
+
+def test_rectangular_annex_recule_de_l_epaisseur_de_porte() -> None:
+    # le seuil de porte est couvert par la pièce principale (côté opposé) :
+    # l'annexe démarre plus loin du mur, exactement de cette épaisseur, pour
+    # ne pas chevaucher la bande de seuil.
+    parent_room = _piece_avec_porte_au_sud()
+    anchor = DoorAnchor(wall_label="porte", centered_on_opening=True)
+
+    zone = Zone.rectangular_annex(
+        label="Petite piece",
+        anchor=anchor,
+        width_cm=100.0,
+        depth_cm=50.0,
+        direction=AnnexDirection.PERPENDICULAIRE_EXTERIEUR,
+        parent_room=parent_room,
+        door_thickness_cm=10.0,
+    )
+
+    result = zone.polygon()
+
+    assert result.points == (
+        Point(-310.0, -200.0),
+        Point(-310.0, -100.0),
+        Point(-360.0, -100.0),
+        Point(-360.0, -200.0),
+        Point(-310.0, -200.0),
     )

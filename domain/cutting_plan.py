@@ -9,7 +9,7 @@ from shapely.ops import unary_union
 from domain.directions import Direction
 from domain.layout import LayoutStrategy
 from domain.plank import Plank
-from domain.room import Obstacle, Zone
+from domain.room import Obstacle, Point, WallSegment, Zone, polygon_signed_area
 
 _BAND_MARGIN_CM = 100_000.0
 _MIN_ROW_WIDTH_CM = 8.0
@@ -295,11 +295,39 @@ def _row_offcut_cm(row: Row, plank: Plank, reversed_fill: bool) -> float | None:
     return plank.length_cm - last_piece.length_cm
 
 
+def _door_bridge(
+    points: tuple[Point, ...], segment: WallSegment, index: int, edge_gap_cm: float
+) -> Polygon | None:
+    if not segment.is_door or segment.door_thickness_cm <= 0:
+        return None
+    start, end = points[index], points[index + 1]
+    dx, dy = end.x - start.x, end.y - start.y
+    length = math.hypot(dx, dy)
+    if length == 0:
+        return None
+    sign = -1.0 if polygon_signed_area(points) > 0 else 1.0
+    nx, ny = sign * (-dy / length), sign * (dx / length)
+    inner_start = (start.x - nx * edge_gap_cm, start.y - ny * edge_gap_cm)
+    inner_end = (end.x - nx * edge_gap_cm, end.y - ny * edge_gap_cm)
+    outer_end = (end.x + nx * segment.door_thickness_cm, end.y + ny * segment.door_thickness_cm)
+    outer_start = (
+        start.x + nx * segment.door_thickness_cm,
+        start.y + ny * segment.door_thickness_cm,
+    )
+    return Polygon([inner_start, inner_end, outer_end, outer_start])
+
+
 def _usable_area(
     zone: Zone, plank: Plank, obstacles: tuple[Obstacle, ...]
 ) -> BaseGeometry:
-    zone_polygon = Polygon(zone.polygon().points)
-    usable_area: BaseGeometry = zone_polygon.buffer(-plank.min_edge_gap_mm / 10.0)
+    edge_gap_cm = plank.min_edge_gap_mm / 10.0
+    polygon_points = zone.polygon().points
+    zone_polygon = Polygon(polygon_points)
+    usable_area: BaseGeometry = zone_polygon.buffer(-edge_gap_cm)
+    for index, segment in enumerate(zone.segments):
+        bridge = _door_bridge(polygon_points, segment, index, edge_gap_cm)
+        if bridge is not None:
+            usable_area = usable_area.union(bridge)
     if obstacles:
         obstacles_union = unary_union(
             [
@@ -402,17 +430,29 @@ def _interior_joint_positions(row: Row, reversed_fill: bool) -> list[float]:
     return positions
 
 
+def row_axis_origin_cm(
+    zone: Zone, plank: Plank, strategy: LayoutStrategy, obstacles: tuple[Obstacle, ...] = ()
+) -> float:
+    usable_area = _usable_area(zone, plank, obstacles)
+    origin, _ = _row_axis_origin_and_sign(strategy, usable_area)
+    return origin
+
+
 def build_cutting_plan(
     zone: Zone,
     strategy: LayoutStrategy,
     plank: Plank,
     obstacles: tuple[Obstacle, ...] = (),
+    axis_origin_override: float | None = None,
 ) -> CuttingPlan:
     usable_area = _usable_area(zone, plank, obstacles)
     minx, miny, maxx, maxy = usable_area.bounds
-    extent_cm = (maxx - minx) if _row_advance_is_horizontal(strategy) else (maxy - miny)
+    natural_origin, step_sign = _row_axis_origin_and_sign(strategy, usable_area)
+    low, high = (minx, maxx) if _row_advance_is_horizontal(strategy) else (miny, maxy)
+    far_edge = high if step_sign > 0 else low
+    axis_origin = natural_origin if axis_origin_override is None else axis_origin_override
+    extent_cm = abs(axis_origin - far_edge)
     layout = _row_layout(extent_cm, plank.width_cm)
-    axis_origin, step_sign = _row_axis_origin_and_sign(strategy, usable_area)
     reversed_fill = _plank_axis_is_reversed(strategy)
 
     rows: list[Row] = []

@@ -5,7 +5,7 @@ from typing import NamedTuple
 import pygame
 
 from domain.csv_export import export_csv
-from domain.cutting_plan import CuttingPlan, build_cutting_plan
+from domain.cutting_plan import CuttingPlan, build_cutting_plan, row_axis_origin_cm
 from domain.layout import (
     EstOuestLayoutStrategy,
     LayoutStrategy,
@@ -160,8 +160,21 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
     def build_plans() -> list[CuttingPlan]:
         mode = _DISPLAY_MODES[mode_index]
         plans = [build_cutting_plan(zone=main_zone, strategy=mode.main_strategy, plank=plank)]
+        # même stratégie des deux côtés d'une porte -> les rangées doivent
+        # rester en continuité visuelle entre la pièce principale et l'annexe.
+        shared_origin = (
+            row_axis_origin_cm(main_zone, plank, mode.main_strategy)
+            if isinstance(mode.main_strategy, EstOuestLayoutStrategy)
+            and isinstance(mode.annexe_strategy, EstOuestLayoutStrategy)
+            else None
+        )
         plans.extend(
-            build_cutting_plan(zone=zone, strategy=mode.annexe_strategy, plank=plank)
+            build_cutting_plan(
+                zone=zone,
+                strategy=mode.annexe_strategy,
+                plank=plank,
+                axis_origin_override=shared_origin,
+            )
             for zone in zones
         )
         return plans

@@ -6,7 +6,7 @@ import pytest
 
 from domain.directions import Direction, Turn
 from domain.loader import plank_from_dict, room_from_dict, zones_from_dict
-from domain.room import RoomDoesNotCloseError
+from domain.room import Point, RoomDoesNotCloseError
 
 
 def test_plank_from_dict_construit_la_lame() -> None:
@@ -45,7 +45,28 @@ def test_room_from_dict_construit_la_piece_avec_ses_murs() -> None:
     assert room.segments[0].turn == Turn.DROITE
     assert room.segments[0].length_cm == 300.0
     assert room.segments[0].is_door is False
+    assert room.segments[0].door_thickness_cm == 0.0
     assert room.segments[1].is_door is True
+    assert room.segments[1].door_thickness_cm == 0.0
+
+
+def test_room_from_dict_lit_l_epaisseur_de_porte() -> None:
+    data = {
+        "start_direction": "EST",
+        "segments": [
+            {
+                "label": "Porte",
+                "turn": "AUCUN",
+                "length_cm": 79,
+                "is_door": True,
+                "door_thickness_cm": 7,
+            },
+        ],
+    }
+
+    room = room_from_dict(data)
+
+    assert room.segments[0].door_thickness_cm == 7.0
 
 
 def test_room_from_dict_leve_l_erreur_de_fermeture_si_l_ecart_est_trop_grand() -> None:
@@ -90,6 +111,42 @@ def test_zones_from_dict_construit_l_annexe_rattachee_a_la_porte() -> None:
     assert len(zones) == 1
     assert zones[0].label == "Petite piece"
     assert zones[0].anchor.wall_label == "porte"
+
+
+def test_zones_from_dict_recule_l_annexe_de_l_epaisseur_de_porte() -> None:
+    # le seuil de porte est couvert par la pièce principale : l'annexe doit
+    # démarrer plus loin du mur, de cette épaisseur, pour ne pas chevaucher.
+    top_level: dict[str, Any] = {
+        "room": {
+            "start_direction": "EST",
+            "segments": [
+                {"label": "nord", "turn": "DROITE", "length_cm": 300},
+                {"label": "est", "turn": "DROITE", "length_cm": 300},
+                {
+                    "label": "porte",
+                    "turn": "DROITE",
+                    "length_cm": 300,
+                    "is_door": True,
+                    "door_thickness_cm": 10,
+                },
+                {"label": "ouest", "turn": "DROITE", "length_cm": 300},
+            ],
+        },
+        "zones_annexes": [
+            {
+                "label": "Petite piece",
+                "attache": {"mur": "porte", "centree_sur_ouverture": True},
+                "width_cm": 100,
+                "depth_cm": 50,
+                "direction_depuis_porte": "PERPENDICULAIRE_EXTERIEUR",
+            }
+        ],
+    }
+    room = room_from_dict(top_level["room"])
+
+    zones = zones_from_dict(top_level, room)
+
+    assert zones[0].polygon().points[0] == Point(-310.0, -200.0)
 
 
 def test_charge_le_jeu_de_donnees_reel() -> None:
