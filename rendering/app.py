@@ -200,12 +200,14 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
         if dx or dy:
             view = view.panned(dx, dy)
 
+        current_mode = _DISPLAY_MODES[mode_index]
+
         screen.fill((250, 250, 245))
         for polygon, zone in zip(polygons, render_zones):
             draw_room(screen, polygon, view)
-            draw_wall_measurements(screen, polygon, zone.segments, view, font)
+            if not current_mode.show_pieces:
+                draw_wall_measurements(screen, polygon, zone.segments, view, font)
 
-        current_mode = _DISPLAY_MODES[mode_index]
         all_placed_pieces: list[PlacedPiece] = []
         if current_mode.show_pieces:
             for plan in plans:
