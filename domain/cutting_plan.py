@@ -102,22 +102,27 @@ def _cycle_leading_piece(row_index: int, plank: Plank) -> tuple[float, bool, boo
     return fraction_index * (plank.length_cm / 3), False, False
 
 
+def _plank_axis_is_reversed(strategy: LayoutStrategy) -> bool:
+    return strategy.plank_axis_direction() in (Direction.SUD, Direction.OUEST)
+
+
 def _segment_joints_for_leading(
-    start_cm: float,
+    fill_start_cm: float,
     length_cm: float,
     plank: Plank,
     leading: tuple[float, bool, bool],
     min_piece_length_cm: float,
+    reversed_fill: bool,
 ) -> list[float]:
     leading_length, leading_is_full, leading_is_reused = leading
     pieces = _fill_interval(
         length_cm, plank.length_cm, leading_length, leading_is_full, leading_is_reused
     )
     pieces = _enforce_minimum_piece_length(pieces, min_piece_length_cm)
-    cursor = start_cm
+    cursor = fill_start_cm
     joints = []
     for piece in pieces[:-1]:
-        cursor += piece.length_cm
+        cursor = cursor - piece.length_cm if reversed_fill else cursor + piece.length_cm
         joints.append(cursor)
     return joints
 
@@ -126,17 +131,18 @@ def _choose_leading_piece(
     row_index: int,
     plank: Plank,
     previous_row_offcut_cm: float | None,
-    segment_start_cm: float,
+    fill_start_cm: float,
     segment_length_cm: float,
     previous_row_joints: list[float],
     min_gap_cm: float,
+    reversed_fill: bool,
 ) -> tuple[float, bool, bool]:
     if previous_row_offcut_cm is not None and _is_close_to_third_or_two_thirds(
         previous_row_offcut_cm, plank.length_cm
     ):
         reuse_candidate = (previous_row_offcut_cm, False, True)
         joints = _segment_joints_for_leading(
-            segment_start_cm, segment_length_cm, plank, reuse_candidate, min_gap_cm
+            fill_start_cm, segment_length_cm, plank, reuse_candidate, min_gap_cm, reversed_fill
         )
         if not any(
             abs(joint - other) < min_gap_cm
@@ -229,36 +235,53 @@ def _build_row(
     usable_area: BaseGeometry,
     strategy: LayoutStrategy,
     band_bounds: tuple[float, float],
+    reversed_fill: bool,
 ) -> Row:
     min_gap_cm = plank.min_joint_offset_fraction * plank.length_cm
-    segments: list[RowSegment] = []
-    for segment_index, geometry in enumerate(geometries):
+    processing_order = (
+        list(reversed(range(len(geometries)))) if reversed_fill else list(range(len(geometries)))
+    )
+    segments: list[RowSegment | None] = [None] * len(geometries)
+    for position, geometry_index in enumerate(processing_order):
+        geometry = geometries[geometry_index]
         start, end = geometry.interval
-        offcut_cm = previous_row_offcut_cm if segment_index == 0 else None
+        fill_start = end if reversed_fill else start
+        offcut_cm = previous_row_offcut_cm if position == 0 else None
         leading_length, leading_is_full, leading_is_reused = _choose_leading_piece(
-            row_index, plank, offcut_cm, start, end - start, previous_row_joints, min_gap_cm
+            row_index,
+            plank,
+            offcut_cm,
+            fill_start,
+            end - start,
+            previous_row_joints,
+            min_gap_cm,
+            reversed_fill,
         )
         pieces = _fill_interval(
             end - start, plank.length_cm, leading_length, leading_is_full, leading_is_reused
         )
         pieces = _enforce_minimum_piece_length(pieces, min_gap_cm)
         piece_shapes = []
-        cursor = start
+        cursor = fill_start
         for piece in pieces:
+            piece_start = (cursor - piece.length_cm) if reversed_fill else cursor
             piece_shapes.append(
-                _piece_polygons(usable_area, strategy, band_bounds, cursor, piece.length_cm)
+                _piece_polygons(usable_area, strategy, band_bounds, piece_start, piece.length_cm)
             )
-            cursor += piece.length_cm
-        segments.append(
-            RowSegment(interval=geometry.interval, pieces=pieces, piece_shapes=piece_shapes)
+            cursor = cursor - piece.length_cm if reversed_fill else cursor + piece.length_cm
+        segments[geometry_index] = RowSegment(
+            interval=geometry.interval, pieces=pieces, piece_shapes=piece_shapes
         )
-    return Row(index=row_index, segments=segments)
+    return Row(index=row_index, segments=[segment for segment in segments if segment is not None])
 
 
-def _row_offcut_cm(row: Row, plank: Plank) -> float | None:
-    if not row.segments or not row.segments[-1].pieces:
+def _row_offcut_cm(row: Row, plank: Plank, reversed_fill: bool) -> float | None:
+    if not row.segments:
         return None
-    last_piece = row.segments[-1].pieces[-1]
+    last_processed_segment = row.segments[0] if reversed_fill else row.segments[-1]
+    if not last_processed_segment.pieces:
+        return None
+    last_piece = last_processed_segment.pieces[-1]
     if last_piece.is_full:
         return None
     return plank.length_cm - last_piece.length_cm
@@ -342,10 +365,11 @@ class CuttingPlan:
 
     def validate_joint_offsets(self) -> list[JointConflict]:
         min_gap_cm = self.plank.min_joint_offset_fraction * self.plank.length_cm
+        reversed_fill = _plank_axis_is_reversed(self.strategy)
         conflicts: list[JointConflict] = []
         for row_a, row_b in zip(self.rows, self.rows[1:]):
-            joints_a = _interior_joint_positions(row_a)
-            joints_b = _interior_joint_positions(row_b)
+            joints_a = _interior_joint_positions(row_a, reversed_fill)
+            joints_b = _interior_joint_positions(row_b, reversed_fill)
             for position_a in joints_a:
                 for position_b in joints_b:
                     if abs(position_a - position_b) < min_gap_cm:
@@ -359,12 +383,13 @@ class CuttingPlan:
         return conflicts
 
 
-def _interior_joint_positions(row: Row) -> list[float]:
+def _interior_joint_positions(row: Row, reversed_fill: bool) -> list[float]:
     positions: list[float] = []
     for segment in row.segments:
-        cursor = segment.interval[0]
+        start, end = segment.interval
+        cursor = end if reversed_fill else start
         for piece in segment.pieces[:-1]:
-            cursor += piece.length_cm
+            cursor = cursor - piece.length_cm if reversed_fill else cursor + piece.length_cm
             positions.append(cursor)
     return positions
 
@@ -380,6 +405,7 @@ def build_cutting_plan(
     extent_cm = (maxx - minx) if _row_advance_is_horizontal(strategy) else (maxy - miny)
     layout = _row_layout(extent_cm, plank.width_cm)
     axis_origin, step_sign = _row_axis_origin_and_sign(strategy, usable_area)
+    reversed_fill = _plank_axis_is_reversed(strategy)
 
     rows: list[Row] = []
     previous_offcut_cm: float | None = None
@@ -396,10 +422,11 @@ def build_cutting_plan(
             usable_area,
             strategy,
             band_bounds,
+            reversed_fill,
         )
         rows.append(row)
-        previous_offcut_cm = _row_offcut_cm(row, plank)
-        previous_joints = _interior_joint_positions(row)
+        previous_offcut_cm = _row_offcut_cm(row, plank, reversed_fill)
+        previous_joints = _interior_joint_positions(row, reversed_fill)
 
     all_pieces = [
         piece for row in rows for segment in row.segments for piece in segment.pieces

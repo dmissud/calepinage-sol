@@ -15,7 +15,7 @@ class LayoutStrategy(ABC):
 
 class NordSudLayoutStrategy(LayoutStrategy):
     def plank_axis_direction(self) -> Direction:
-        return Direction.NORD
+        return Direction.SUD
 
     def row_advance_direction(self) -> Direction:
         return Direction.EST

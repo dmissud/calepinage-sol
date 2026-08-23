@@ -12,6 +12,7 @@ from domain.cutting_plan import (
     _fill_interval,
     _is_close_to_third_or_two_thirds,
     _piece_polygons,
+    _plank_axis_is_reversed,
     _row_axis_origin_and_sign,
     _row_band_bounds_cm,
     _row_layout,
@@ -234,10 +235,11 @@ def test_leading_piece_rangee_0_est_une_lame_entiere() -> None:
         row_index=0,
         plank=plank,
         previous_row_offcut_cm=None,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=1000.0,
         previous_row_joints=[],
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 90.0
@@ -251,10 +253,11 @@ def test_leading_piece_rangee_1_commence_par_un_tiers() -> None:
         row_index=1,
         plank=plank,
         previous_row_offcut_cm=None,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=1000.0,
         previous_row_joints=[],
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 30.0
@@ -268,10 +271,11 @@ def test_leading_piece_rangee_2_commence_par_deux_tiers() -> None:
         row_index=2,
         plank=plank,
         previous_row_offcut_cm=None,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=1000.0,
         previous_row_joints=[],
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 60.0
@@ -285,10 +289,11 @@ def test_leading_piece_rangee_3_reprend_le_cycle() -> None:
         row_index=3,
         plank=plank,
         previous_row_offcut_cm=None,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=1000.0,
         previous_row_joints=[],
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 90.0
@@ -302,10 +307,11 @@ def test_leading_piece_reutilise_la_chute_si_proche_d_un_tiers() -> None:
         row_index=1,
         plank=plank,
         previous_row_offcut_cm=32.0,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=1000.0,
         previous_row_joints=[],
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 32.0
@@ -319,10 +325,11 @@ def test_leading_piece_reutilise_la_chute_si_proche_de_deux_tiers() -> None:
         row_index=2,
         plank=plank,
         previous_row_offcut_cm=58.0,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=1000.0,
         previous_row_joints=[],
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 58.0
@@ -336,10 +343,11 @@ def test_leading_piece_ignore_la_chute_si_pas_proche_d_un_tiers_ou_deux_tiers() 
         row_index=1,
         plank=plank,
         previous_row_offcut_cm=45.0,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=1000.0,
         previous_row_joints=[],
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 30.0
@@ -355,10 +363,11 @@ def test_leading_piece_suit_le_cycle_sans_chute_disponible() -> None:
         row_index=4,
         plank=plank,
         previous_row_offcut_cm=None,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=300.0,
         previous_row_joints=previous_row_joints,
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 30.0
@@ -374,10 +383,11 @@ def test_leading_piece_garde_le_cycle_meme_si_ca_cree_un_conflit() -> None:
         row_index=1,
         plank=plank,
         previous_row_offcut_cm=None,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=300.0,
         previous_row_joints=previous_row_joints,
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 30.0
@@ -397,10 +407,11 @@ def test_leading_piece_ignore_la_chute_si_elle_cree_un_conflit() -> None:
         row_index=4,
         plank=plank,
         previous_row_offcut_cm=61.0,
-        segment_start_cm=0.0,
+        fill_start_cm=0.0,
         segment_length_cm=300.0,
         previous_row_joints=previous_row_joints,
         min_gap_cm=_min_gap_cm(plank),
+        reversed_fill=False,
     )
 
     assert length == 30.0
@@ -536,6 +547,49 @@ def test_row_axis_origin_and_sign_est_ouest_part_du_nord() -> None:
 
     assert origin == 0.0
     assert sign == -1.0
+
+
+def test_plank_axis_is_reversed_nord_sud_part_du_nord() -> None:
+    assert _plank_axis_is_reversed(NordSudLayoutStrategy()) is True
+
+
+def test_plank_axis_is_reversed_est_ouest_part_de_l_ouest() -> None:
+    assert _plank_axis_is_reversed(EstOuestLayoutStrategy()) is False
+
+
+def test_build_cutting_plan_nord_sud_pose_la_premiere_piece_au_nord() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+
+    plan = build_cutting_plan(zone=zone, strategy=NordSudLayoutStrategy(), plank=plank)
+
+    first_piece_shape = plan.rows[0].segments[0].piece_shapes[0][0]
+    ys = [point[1] for point in first_piece_shape]
+
+    assert max(ys) == pytest.approx(0.0)
+    assert min(ys) == pytest.approx(-90.0)
+
+
+def test_build_cutting_plan_nord_sud_avec_obstacle_garde_les_segments_dans_l_ordre() -> None:
+    zone = _piece_carree()
+    plank = Plank(90.0, 100.0, 8.0, 0.0, 0.333)
+    obstacle = Obstacle(origin_cm=Point(-200.0, -150.0), width_cm=100.0, depth_cm=50.0)
+
+    plan = build_cutting_plan(
+        zone=zone, strategy=NordSudLayoutStrategy(), plank=plank, obstacles=(obstacle,)
+    )
+
+    row = plan.rows[1]
+    assert [segment.interval for segment in row.segments] == [
+        (-300.0, -150.0),
+        (-100.0, 0.0),
+    ]
+    # the northernmost segment (-100, 0) is filled first — it's the one
+    # eligible to reuse row 0's offcut — even though it comes second in
+    # the (ascending) output order; the southernmost segment always
+    # starts fresh with the row's cycle-mandated piece.
+    assert row.segments[1].pieces[0].is_offcut_reused is True
+    assert row.segments[0].pieces[0].is_offcut_reused is False
 
 
 def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:

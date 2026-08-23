@@ -270,7 +270,7 @@ def test_draw_legend_dessine_un_panneau_visible() -> None:
     surface.fill((0, 0, 0))
     font = pygame.font.SysFont(None, 20)
 
-    draw_legend(surface, font, "1 : Nord-Sud pour tout")
+    draw_legend(surface, font, "1 : Nord-Sud pour tout", full_planks_count=42)
 
     top_right = surface.get_at((surface.get_width() - 15, 15))
     assert (top_right.r, top_right.g, top_right.b) != (0, 0, 0)

@@ -75,9 +75,15 @@ def draw_room(surface: pygame.Surface, polygon: PolygonResult, view: ViewTransfo
 
 
 def draw_legend(
-    surface: pygame.Surface, font: pygame.font.Font, mode_description: str
+    surface: pygame.Surface,
+    font: pygame.font.Font,
+    mode_description: str,
+    full_planks_count: int,
 ) -> None:
-    items: list[tuple[str, tuple[int, int, int] | None]] = [(mode_description, None)]
+    items: list[tuple[str, tuple[int, int, int] | None]] = [
+        (mode_description, None),
+        (f"Lames entières : {full_planks_count}", None),
+    ]
     items.extend(_LEGEND_COLOR_ITEMS)
     text_surfaces = [font.render(text, True, COLOR_LEGEND_TEXT) for text, _ in items]
 

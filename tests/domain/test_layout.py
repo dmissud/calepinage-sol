@@ -11,7 +11,7 @@ from domain.room import AnnexDirection, DoorAnchor, Point, Room, WallSegment, Zo
 def test_nord_sud_pose_les_lames_selon_l_axe_nord_sud() -> None:
     strategy = NordSudLayoutStrategy()
 
-    assert strategy.plank_axis_direction() == Direction.NORD
+    assert strategy.plank_axis_direction() == Direction.SUD
     assert strategy.row_advance_direction() == Direction.EST
 
 
