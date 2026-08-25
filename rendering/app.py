@@ -243,8 +243,9 @@ def run(room: Room, plank: Plank, zones: tuple[Zone, ...] = ()) -> None:
             text = font.render(label, True, (0, 0, 0), (255, 255, 255))
             screen.blit(text, (mouse_pos[0] + 12, mouse_pos[1] + 12))
 
-        full_planks_count = sum(plan.full_planks_count for plan in plans)
-        draw_legend(screen, font, current_mode.label, full_planks_count)
+        total_planks_used = sum(plan.total_planks_used for plan in plans)
+        per_zone_counts = tuple((plan.zone.label, plan.total_planks_used) for plan in plans)
+        draw_legend(screen, font, current_mode.label, total_planks_used, per_zone_counts)
 
         pygame.display.flip()
         clock.tick(60)

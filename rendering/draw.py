@@ -78,12 +78,14 @@ def draw_legend(
     surface: pygame.Surface,
     font: pygame.font.Font,
     mode_description: str,
-    full_planks_count: int,
+    total_planks_used: int,
+    per_zone_counts: tuple[tuple[str, int], ...] = (),
 ) -> None:
     items: list[tuple[str, tuple[int, int, int] | None]] = [
         (mode_description, None),
-        (f"Lames entières : {full_planks_count}", None),
+        (f"Lames utilisées : {total_planks_used}", None),
     ]
+    items.extend((f"  - {label} : {count}", None) for label, count in per_zone_counts)
     items.extend(_LEGEND_COLOR_ITEMS)
     text_surfaces = [font.render(text, True, COLOR_LEGEND_TEXT) for text, _ in items]
 

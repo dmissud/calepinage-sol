@@ -34,6 +34,7 @@ def _plan() -> CuttingPlan:
         plank=plank,
         rows=[row],
         full_planks_count=1,
+        total_planks_used=2,
         waste_margin_percent=5.0,
     )
 

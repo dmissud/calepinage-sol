@@ -56,6 +56,7 @@ def test_compute_placed_pieces_associe_chaque_piece_a_sa_forme() -> None:
         plank=_plank(),
         rows=[row],
         full_planks_count=1,
+        total_planks_used=1,
         waste_margin_percent=0.0,
     )
 
@@ -83,6 +84,7 @@ def test_compute_placed_pieces_gere_une_piece_avec_plusieurs_formes() -> None:
         plank=_plank(),
         rows=[row],
         full_planks_count=1,
+        total_planks_used=1,
         waste_margin_percent=0.0,
     )
 
@@ -270,9 +272,31 @@ def test_draw_legend_dessine_un_panneau_visible() -> None:
     surface.fill((0, 0, 0))
     font = pygame.font.SysFont(None, 20)
 
-    draw_legend(surface, font, "1 : Nord-Sud pour tout", full_planks_count=42)
+    draw_legend(surface, font, "1 : Nord-Sud pour tout", total_planks_used=42)
 
     top_right = surface.get_at((surface.get_width() - 15, 15))
     assert (top_right.r, top_right.g, top_right.b) != (0, 0, 0)
     top_left = surface.get_at((15, 15))
     assert (top_left.r, top_left.g, top_left.b) == (0, 0, 0)
+
+
+def test_draw_legend_avec_le_detail_par_piece_agrandit_le_panneau() -> None:
+    pygame.font.init()
+    surface = pygame.Surface((300, 300))
+    surface.fill((0, 0, 0))
+    font = pygame.font.SysFont(None, 20)
+
+    draw_legend(
+        surface,
+        font,
+        "1 : Nord-Sud pour tout",
+        total_planks_used=42,
+        per_zone_counts=(("Pièce principale", 30), ("Petite piece", 12)),
+    )
+
+    below_panel_sans_detail = surface.get_at((surface.get_width() - 15, 155))
+    assert (below_panel_sans_detail.r, below_panel_sans_detail.g, below_panel_sans_detail.b) != (
+        0,
+        0,
+        0,
+    )

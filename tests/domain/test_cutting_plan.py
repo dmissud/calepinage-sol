@@ -685,6 +685,10 @@ def test_build_cutting_plan_sur_zone_carree_sans_obstacle() -> None:
         ],
     ]
     assert plan.full_planks_count == 8
+    # les 2 chutes réutiliées (60.0 et 30.0) ne consomment pas de lame
+    # supplémentaire : total_planks_used = full_planks_count (8) + les 2
+    # lames coupées dans une lame neuve (30.0 et 60.0), pas les 2 chutes.
+    assert plan.total_planks_used == 10
     assert plan.waste_margin_percent == pytest.approx(10.0)
 
 
@@ -788,6 +792,7 @@ def test_validate_joint_offsets_signale_un_joint_trop_proche() -> None:
         plank=plank,
         rows=[row_a, row_b],
         full_planks_count=2,
+        total_planks_used=4,
         waste_margin_percent=0.0,
     )
 

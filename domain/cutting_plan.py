@@ -390,6 +390,7 @@ class CuttingPlan:
     plank: Plank
     rows: list[Row]
     full_planks_count: int
+    total_planks_used: int
     waste_margin_percent: float
 
     def validate_joint_offsets(self) -> list[JointConflict]:
@@ -473,6 +474,10 @@ def build_cutting_plan(
         piece for row in rows for segment in row.segments for piece in segment.pieces
     ]
     full_planks_count = sum(1 for piece in all_pieces if piece.is_full)
+    # une lame réutilisée est une chute d'une lame déjà comptée ailleurs :
+    # elle ne consomme pas de lame supplémentaire, contrairement à une
+    # lame entière ou une lame coupée dans une lame neuve.
+    total_planks_used = sum(1 for piece in all_pieces if not piece.is_offcut_reused)
     total_length_cm = sum(piece.length_cm for piece in all_pieces)
     waste_length_cm = sum(
         plank.length_cm - piece.length_cm
@@ -489,5 +494,6 @@ def build_cutting_plan(
         plank=plank,
         rows=rows,
         full_planks_count=full_planks_count,
+        total_planks_used=total_planks_used,
         waste_margin_percent=waste_margin_percent,
     )
