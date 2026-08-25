@@ -10,21 +10,21 @@
     "start_direction": "EST",
     "segments": [
       { "label": "Mur1", "turn": "AUCUN", "length_cm": 316 },
-      { "label": "Mur2", "turn": "DROITE", "length_cm": 484 },
-      { "label": "Porte", "turn": "AUCUN", "length_cm": 79, "is_door": true, "door_thickness_cm": 7 },
+      { "label": "Mur2", "turn": "DROITE", "length_cm": 475 },
+      { "label": "Porte", "turn": "AUCUN", "length_cm": 88, "is_door": true, "door_thickness_cm": 7 },
       { "label": "Mur3", "turn": "AUCUN", "length_cm": 22 },
       { "label": "Bosse-sortie", "turn": "DROITE", "length_cm": 30 },
       { "label": "Bosse-longe", "turn": "GAUCHE", "length_cm": 8 },
       { "label": "Bosse-retour", "turn": "GAUCHE", "length_cm": 30 },
-      { "label": "Mur5", "turn": "DROITE", "length_cm": 28 },
+      { "label": "Mur5", "turn": "DROITE", "length_cm": 29 },
       { "label": "Mur-connecteur", "turn": "GAUCHE", "length_cm": 98 },
-      { "label": "Mur6", "turn": "DROITE", "length_cm": 231 },
-      { "label": "Mur7", "turn": "DROITE", "length_cm": 356 },
-      { "label": "Mur8", "turn": "DROITE", "length_cm": 259 },
+      { "label": "Mur6", "turn": "DROITE", "length_cm": 232 },
+      { "label": "Mur7", "turn": "DROITE", "length_cm": 357 },
+      { "label": "Mur8", "turn": "DROITE", "length_cm": 260 },
       { "label": "Jog-sortie", "turn": "DROITE", "length_cm": 28 },
       { "label": "Jog-longe", "turn": "GAUCHE", "length_cm": 8 },
       { "label": "Jog-retour", "turn": "GAUCHE", "length_cm": 88 },
-      { "label": "Mur9", "turn": "DROITE", "length_cm": 581 }
+      { "label": "Mur9", "turn": "DROITE", "length_cm": 583 }
     ]
   },
   "zones_annexes": [

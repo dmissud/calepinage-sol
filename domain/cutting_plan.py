@@ -12,7 +12,6 @@ from domain.plank import Plank
 from domain.room import Obstacle, Point, WallSegment, Zone, polygon_signed_area
 
 _BAND_MARGIN_CM = 100_000.0
-_MIN_ROW_WIDTH_CM = 8.0
 _LEADING_FRACTION_TOLERANCE = 0.1
 
 
@@ -70,12 +69,12 @@ def _fill_interval(
 def _enforce_minimum_piece_length(
     pieces: list[PlankPiece], min_piece_length_cm: float
 ) -> list[PlankPiece]:
-    # une lame coupée n'a qu'un seul bord usinable (le bord factory) ; son
-    # bord coupé ne peut être accroché qu'à un mur. Une lame pleine du
-    # milieu de la rangée ne doit donc jamais être sacrifiée pour combler
-    # une dernière pièce trop courte : la longueur manquante est empruntée
-    # à la lame de tête (l'autre bout coupé, contre l'autre mur), jamais à
-    # une lame pleine intermédiaire.
+    # la lame de tête suit la règle du cycle 1/3 - 2/3 - pleine (ou une
+    # chute réutilisée) et ne doit jamais être rognée pour combler une fin
+    # de rangée trop courte : c'est la fin de rangée qui absorbe la
+    # longueur manquante, quitte à être petite, jamais le début. Une lame
+    # pleine du milieu de la rangée n'est de toute façon jamais concernée :
+    # ses deux bords sont usinables et doivent le rester.
     if len(pieces) < 2:
         return pieces
     last = pieces[-1]
@@ -83,8 +82,9 @@ def _enforce_minimum_piece_length(
         return pieces
 
     first = pieces[0]
-    shortfall_cm = min_piece_length_cm - last.length_cm
-    if len(pieces) == 2 and first.length_cm - shortfall_cm < min_piece_length_cm:
+    if len(pieces) == 2 and not first.is_full and first.length_cm < min_piece_length_cm:
+        # rangée trop courte pour accueillir deux lames coupées distinctes :
+        # une seule lame coupée possible, contre les deux murs à la fois.
         merged = PlankPiece(
             length_cm=first.length_cm + last.length_cm,
             is_full=False,
@@ -92,13 +92,7 @@ def _enforce_minimum_piece_length(
         )
         return [merged]
 
-    new_first = PlankPiece(
-        length_cm=first.length_cm - shortfall_cm,
-        is_full=False,
-        is_offcut_reused=first.is_offcut_reused,
-    )
-    new_last = PlankPiece(length_cm=min_piece_length_cm, is_full=False, is_offcut_reused=False)
-    return [new_first, *pieces[1:-1], new_last]
+    return pieces
 
 
 def _is_close_to_third_or_two_thirds(offcut_cm: float, plank_length_cm: float) -> bool:
@@ -177,14 +171,12 @@ class _SegmentGeometry(NamedTuple):
 class RowLayout(NamedTuple):
     total_rows: int
     remainder_cm: float
-    split_ends: bool
 
 
 def _row_layout(extent_cm: float, plank_width_cm: float) -> RowLayout:
     total_rows = math.ceil(extent_cm / plank_width_cm)
     remainder_cm = extent_cm - (total_rows - 1) * plank_width_cm
-    split_ends = total_rows > 1 and 0 < remainder_cm < _MIN_ROW_WIDTH_CM
-    return RowLayout(total_rows, remainder_cm, split_ends)
+    return RowLayout(total_rows, remainder_cm)
 
 
 def _row_axis_origin_and_sign(
@@ -208,23 +200,8 @@ def _row_band_bounds_cm(
     plank_width_cm: float,
     layout: RowLayout,
 ) -> tuple[float, float]:
-    if layout.split_ends:
-        # deux rangées trop fines côte à côte seraient impossibles à
-        # assembler : le manque est réparti sur la première et la dernière
-        # rangée, séparées par des rangées de largeur pleine.
-        adjusted_width = (plank_width_cm + layout.remainder_cm) / 2
-        if row_index == 0:
-            offset = 0.0
-            width = adjusted_width
-        elif row_index == layout.total_rows - 1:
-            offset = adjusted_width + (layout.total_rows - 2) * plank_width_cm
-            width = adjusted_width
-        else:
-            offset = adjusted_width + (row_index - 1) * plank_width_cm
-            width = plank_width_cm
-    else:
-        offset = row_index * plank_width_cm
-        width = layout.remainder_cm if row_index == layout.total_rows - 1 else plank_width_cm
+    offset = row_index * plank_width_cm
+    width = layout.remainder_cm if row_index == layout.total_rows - 1 else plank_width_cm
 
     a = axis_origin + step_sign * offset
     b = a + step_sign * width

@@ -1,7 +1,6 @@
 import pytest
 
 from domain.cutting_plan import (
-    _MIN_ROW_WIDTH_CM,
     CuttingPlan,
     JointConflict,
     PlankPiece,
@@ -175,16 +174,14 @@ def test_enforce_minimum_piece_length_ne_touche_pas_une_derniere_piece_assez_lon
     assert result == pieces
 
 
-def test_enforce_minimum_piece_length_emprunte_a_la_tete_pour_la_derniere_piece_trop_courte() -> None:
-    # une lame coupée n'a qu'un bord usinable (le bord factory) ; le bord
-    # coupé ne peut être accroché qu'à un mur. On ne peut donc jamais couper
-    # une lame pleine du milieu pour combler le manque en fin de rangée :
-    # la longueur manquante est empruntée à la lame de tête.
+def test_enforce_minimum_piece_length_ne_rogne_pas_une_tete_pleine_pour_la_fin() -> None:
+    # la tête suit le cycle 1/3 - 2/3 - pleine et n'est jamais rognée : une
+    # fin de rangée trop courte reste petite plutôt que d'entamer la tête.
     pieces = [PlankPiece(100.0, True, False), PlankPiece(5.0, False, False)]
 
     result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
 
-    assert result == [PlankPiece(75.0, False, False), PlankPiece(30.0, False, False)]
+    assert result == pieces
 
 
 def test_enforce_minimum_piece_length_preserve_les_lames_pleines_du_milieu() -> None:
@@ -196,11 +193,7 @@ def test_enforce_minimum_piece_length_preserve_les_lames_pleines_du_milieu() -> 
 
     result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
 
-    assert result == [
-        PlankPiece(35.0, False, False),
-        PlankPiece(90.0, True, False),
-        PlankPiece(30.0, False, False),
-    ]
+    assert result == pieces
 
 
 def test_enforce_minimum_piece_length_preserve_la_reutilisation_de_chute() -> None:
@@ -208,14 +201,14 @@ def test_enforce_minimum_piece_length_preserve_la_reutilisation_de_chute() -> No
 
     result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
 
-    assert result == [PlankPiece(49.0, False, True)]
+    assert result == pieces
 
 
-def test_enforce_minimum_piece_length_fusionne_tete_et_fin_si_la_tete_ne_suffit_pas() -> None:
-    # sans lame pleine intermédiaire, si la tête ne peut pas emprunter assez
-    # sans devenir elle-même trop courte, il n'y a qu'une seule lame coupée
-    # possible : contre les deux murs à la fois (rangée trop courte pour
-    # accueillir deux lames coupées distinctes).
+def test_enforce_minimum_piece_length_fusionne_tete_et_fin_si_toutes_deux_trop_courtes() -> None:
+    # sans lame pleine intermédiaire, si la tête et la fin sont toutes deux
+    # trop courtes, il n'y a qu'une seule lame coupée possible : contre les
+    # deux murs à la fois (rangée trop courte pour accueillir deux lames
+    # coupées distinctes).
     pieces = [PlankPiece(20.0, False, False), PlankPiece(4.0, False, False)]
 
     result = _enforce_minimum_piece_length(pieces, min_piece_length_cm=30.0)
@@ -552,36 +545,32 @@ def test_row_layout_sans_reste_ne_divise_rien() -> None:
 
     assert layout.total_rows == 3
     assert layout.remainder_cm == 100.0
-    assert layout.split_ends is False
 
 
-def test_row_layout_avec_un_reste_suffisant_ne_divise_rien() -> None:
+def test_row_layout_avec_un_reste_suffisant() -> None:
     layout = _row_layout(extent_cm=300.0, plank_width_cm=90.0)
 
     assert layout.total_rows == 4
     assert layout.remainder_cm == 30.0
-    assert layout.split_ends is False
 
 
-def test_row_layout_divise_premiere_et_derniere_rangee_si_le_reste_est_trop_fin() -> None:
+def test_row_layout_garde_un_reste_fin_sans_le_repartir() -> None:
+    # plus de seuil minimal : la dernière rangée garde tout le reste, même
+    # fin, la première rangée n'est jamais entamée pour compenser.
     layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
 
     assert layout.total_rows == 4
     assert layout.remainder_cm == pytest.approx(2.0)
-    assert layout.split_ends is True
 
 
-def test_row_band_bounds_repartit_la_largeur_sur_la_premiere_et_la_derniere_rangee() -> None:
-    # deux rangées trop fines côte à côte seraient impossibles à assembler ;
-    # on répartit le manque sur la première et la dernière rangée, séparées
-    # par des rangées de largeur pleine.
+def test_row_band_bounds_la_derniere_rangee_prend_tout_le_reste() -> None:
+    # la première rangée reste pleine (largeur de lame), même fine dernière
+    # rangée : plus de répartition du manque entre début et fin.
     layout = _row_layout(extent_cm=272.0, plank_width_cm=90.0)
 
     bounds = [_row_band_bounds_cm(i, 0.0, 1.0, 90.0, layout) for i in range(layout.total_rows)]
 
-    assert bounds == [(0.0, 46.0), (46.0, 136.0), (136.0, 226.0), (226.0, 272.0)]
-    widths = [end - start for start, end in bounds]
-    assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
+    assert bounds == [(0.0, 90.0), (90.0, 180.0), (180.0, 270.0), (270.0, 272.0)]
 
 
 def test_row_band_bounds_avec_un_signe_negatif_part_de_l_origine_et_descend() -> None:
@@ -589,7 +578,7 @@ def test_row_band_bounds_avec_un_signe_negatif_part_de_l_origine_et_descend() ->
 
     bounds = [_row_band_bounds_cm(i, 272.0, -1.0, 90.0, layout) for i in range(layout.total_rows)]
 
-    assert bounds == [(226.0, 272.0), (136.0, 226.0), (46.0, 136.0), (0.0, 46.0)]
+    assert bounds == [(182.0, 272.0), (92.0, 182.0), (2.0, 92.0), (0.0, 2.0)]
 
 
 def test_row_axis_origin_and_sign_nord_sud_part_de_l_ouest() -> None:
@@ -711,7 +700,7 @@ def test_build_cutting_plan_decoupe_la_derniere_rangee_qui_ne_tient_pas_entierem
     assert widths == [90.0, 90.0, 90.0, 30.0]
 
 
-def test_build_cutting_plan_repartit_la_largeur_sur_la_premiere_et_la_derniere_rangee() -> None:
+def test_build_cutting_plan_garde_la_premiere_rangee_pleine_meme_avec_un_reste_fin() -> None:
     zone = _piece_carree(272.0)
     plank = Plank(90.0, 90.0, 8.0, 0.0, 0.333)
     strategy = NordSudLayoutStrategy()
@@ -720,8 +709,7 @@ def test_build_cutting_plan_repartit_la_largeur_sur_la_premiere_et_la_derniere_r
 
     assert len(plan.rows) == 4
     widths = [_row_x_bounds(row)[1] - _row_x_bounds(row)[0] for row in plan.rows]
-    assert widths == pytest.approx([46.0, 90.0, 90.0, 46.0])
-    assert all(width >= _MIN_ROW_WIDTH_CM for width in widths)
+    assert widths == pytest.approx([90.0, 90.0, 90.0, 2.0])
 
 
 def test_build_cutting_plan_avec_origine_partagee_aligne_les_rangees() -> None:
@@ -745,10 +733,10 @@ def test_build_cutting_plan_avec_origine_partagee_aligne_les_rangees() -> None:
     assert min(first_row_ys) == pytest.approx(-70.0)
 
 
-def test_build_cutting_plan_emprunte_a_la_tete_pour_une_derniere_piece_trop_courte() -> None:
-    # une lame pleine du milieu (ici la 2e planche entière) ne doit jamais
-    # être coupée pour combler la fin de rangée : seule la tête (l'autre
-    # bout, contre le mur opposé) peut être raccourcie.
+def test_build_cutting_plan_garde_la_tete_pleine_meme_avec_une_fin_de_rangee_courte() -> None:
+    # la tête (ici une lame entière, cycle index 0) n'est jamais rognée :
+    # c'est la fin de rangée qui reste petite plutôt que d'entamer la tête
+    # ou une lame pleine du milieu.
     zone = _piece_carree(190.0)
     plank = Plank(90.0, 300.0, 8.0, 0.0, 0.333)
     strategy = NordSudLayoutStrategy()
@@ -757,13 +745,11 @@ def test_build_cutting_plan_emprunte_a_la_tete_pour_une_derniere_piece_trop_cour
 
     assert len(plan.rows) == 1
     pieces = plan.rows[0].segments[0].pieces
-    min_length_cm = plank.min_joint_offset_fraction * plank.length_cm
     assert pieces == [
-        PlankPiece(90.0 - (min_length_cm - 10.0), False, False),
         PlankPiece(90.0, True, False),
-        PlankPiece(min_length_cm, False, False),
+        PlankPiece(90.0, True, False),
+        PlankPiece(10.0, False, False),
     ]
-    assert all(piece.is_full or piece.length_cm >= min_length_cm for piece in pieces)
 
 
 def test_validate_joint_offsets_ne_signale_rien_sur_le_motif_en_quinconce() -> None:
